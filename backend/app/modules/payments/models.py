@@ -9,14 +9,24 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.db import Base, IdMixin, TimestampMixin
 
 
+class AppSetting(TimestampMixin, Base):
+    """Small admin-editable key/value store (e.g. the M-Pesa number deposits are sent to)."""
+
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(String(255))
+
+
 class Network(enum.StrEnum):
     trc20 = "TRC-20"
     erc20 = "ERC-20"
     polygon = "POLYGON"
+    mpesa = "MPESA"  # manual rail: KES via M-Pesa, confirmed/paid out by an admin
 
 
 # Supported asset per network (proposal §8)
-NETWORK_ASSET = {Network.trc20: "USDT", Network.erc20: "USDT", Network.polygon: "USDC"}
+NETWORK_ASSET = {Network.trc20: "USDT", Network.erc20: "USDT", Network.polygon: "USDC", Network.mpesa: "USD"}
 
 
 class DepositStatus(enum.StrEnum):
@@ -40,6 +50,7 @@ class Deposit(IdMixin, TimestampMixin, Base):
     expected_amount: Mapped[Decimal] = mapped_column(Numeric(18, 6))
     received_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
     tx_hash: Mapped[str | None] = mapped_column(String(128), unique=True)
+    payer_phone: Mapped[str | None] = mapped_column(String(16))  # M-Pesa sender, for admin verification
     confirmations: Mapped[int] = mapped_column(Integer, default=0)
     required_confirmations: Mapped[int] = mapped_column(Integer)
     status: Mapped[DepositStatus] = mapped_column(

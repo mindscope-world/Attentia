@@ -1,4 +1,4 @@
-import { api, ApiAsset, Role } from './api';
+import { api, ApiAsset, ApiMpesaInfo, Role } from './api';
 
 export interface AdminUser {
   id: string;
@@ -51,11 +51,16 @@ export interface AdminDeposit {
   user_id: string;
   network: string;
   asset: string;
+  address: string;
   expected_amount: string;
   received_amount: string | null;
   tx_hash: string | null;
+  payer_phone: string | null;
+  confirmations: number;
+  required_confirmations: number;
   status: string;
   created_at: string;
+  expires_at: string;
   confirmed_at: string | null;
 }
 
@@ -155,6 +160,8 @@ export const adminApi = {
   updateUser: (id: string, body: Partial<Pick<AdminUser, 'role' | 'kyc_status'>>) =>
     api.patch<AdminUser>(`/users/${id}`, body),
   ban: (id: string, reason: string) => api.post<AdminUser>(`/admin/users/${id}/ban`, { reason }),
+  deleteUser: (id: string, confirmUsername: string) =>
+    api.delete<void>(`/admin/users/${id}?confirm=${encodeURIComponent(confirmUsername)}`),
   unban: (id: string) => api.post<AdminUser>(`/admin/users/${id}/unban`),
   adjust: (id: string, amount: string, reason: string) =>
     api.post<AdminUserDetail>(`/admin/users/${id}/adjust`, { amount, reason }),
@@ -165,6 +172,12 @@ export const adminApi = {
   rejectWithdrawal: (id: string, reason: string) =>
     api.post<AdminWithdrawal>(`/payments/admin/withdrawals/${id}/reject`, { reason }),
   deposits: () => api.get<AdminDeposit[]>('/admin/deposits'),
+  confirmMpesaDeposit: (id: string, amountKes: string) =>
+    api.post<AdminDeposit>(`/payments/admin/deposits/${id}/mpesa-confirm`, { amount_kes: amountKes }),
+  mpesaSettings: () => api.get<ApiMpesaInfo>('/payments/admin/mpesa-settings'),
+  saveMpesaSettings: (phone: string, accountName: string) =>
+    api.put<ApiMpesaInfo>('/payments/admin/mpesa-settings', { phone, account_name: accountName }),
+  rejectMpesaDeposit: (id: string) => api.post<AdminDeposit>(`/payments/admin/deposits/${id}/mpesa-reject`, {}),
 
   campaigns: () => api.get<AdminCampaign[]>('/campaigns'),
   setCampaignStatus: (id: string, status: CampaignStatus) =>

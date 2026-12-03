@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Volume2, VolumeX } from 'lucide-react';
+import { Maximize2, Minimize2, Volume2, VolumeX } from 'lucide-react';
 
 // Minimal typings for the YouTube IFrame Player API (https://developers.google.com/youtube/iframe_api_reference).
 interface YTPlayer {
@@ -80,7 +80,8 @@ interface YouTubeAdPlayerProps {
 }
 
 const POLL_MS = 250;
-const AUTOPLAY_CHECK_MS = 1500;
+// Slow connections can take a few seconds to start; only call it blocked after this long.
+const AUTOPLAY_CHECK_MS = 4000;
 const TOLERANCE_S = 1.5; // mirrors CLOCK_TOLERANCE_S in the verification service
 
 const YT_ERRORS: Record<number, string> = {
@@ -106,6 +107,9 @@ export const YouTubeAdPlayer: React.FC<YouTubeAdPlayerProps> = ({
   const [ready, setReady] = useState(false);
   const [muted, setMuted] = useState(false);
   const [finished, setFinished] = useState(false);
+  // True only while frames are actually playing. Any other state (loading, buffering, paused) is
+  // hidden behind a plain cover so YouTube's own title card / suggestions never show.
+  const [playing, setPlaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [watched, setWatched] = useState(0);
 
@@ -210,7 +214,9 @@ export const YouTubeAdPlayer: React.FC<YouTubeAdPlayerProps> = ({
               // If the unmuted start was refused, start muted; the viewer can unmute.
               autoplayCheck = setTimeout(() => {
                 const p = playerRef.current;
-                if (!p || done || p.getPlayerState() === YT.PlayerState.PLAYING) return;
+                if (!p || done) return;
+                const st = p.getPlayerState();
+                if (st === YT.PlayerState.PLAYING || st === YT.PlayerState.BUFFERING) return;
                 p.mute();
                 setMuted(true);
                 p.playVideo();
@@ -219,6 +225,7 @@ export const YouTubeAdPlayer: React.FC<YouTubeAdPlayerProps> = ({
             onError: (e) => setError(YT_ERRORS[e.data] ?? 'The video could not be played.'),
             onStateChange: (e) => {
               const pos = e.target.getCurrentTime() || 0;
+              setPlaying(e.data === YT.PlayerState.PLAYING);
               if (done) {
                 if (e.data === YT.PlayerState.PLAYING) e.target.pauseVideo();
                 return;
@@ -254,6 +261,15 @@ export const YouTubeAdPlayer: React.FC<YouTubeAdPlayerProps> = ({
     };
   }, [videoId]);
 
+  // If the browser forced a muted start, the viewer's first click on the ad turns sound on.
+  const unmuteOnClick = () => {
+    const p = playerRef.current;
+    if (!p || !muted) return;
+    p.unMute();
+    p.setVolume(100);
+    setMuted(false);
+  };
+
   const toggleMute = () => {
     const p = playerRef.current;
     if (!p) return;
@@ -264,19 +280,72 @@ export const YouTubeAdPlayer: React.FC<YouTubeAdPlayerProps> = ({
 
   const pct = Math.min(100, (watched / AD_MAX_SECONDS) * 100);
 
+  // Full screen is requested on the frame itself, so the click-blocking overlay stays on top of the
+  // video. On phones the viewer is also switched to landscape where the browser allows it.
+  const frameRef = useRef<HTMLDivElement>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  useEffect(() => {
+    const sync = () => setIsFullscreen(document.fullscreenElement === frameRef.current);
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+  const exitFullscreen = () => {
+    (screen.orientation as ScreenOrientation & { unlock?: () => void }).unlock?.();
+    void document.exitFullscreen?.().catch(() => undefined);
+  };
+  const goFullscreen = async () => {
+    const el = frameRef.current;
+    if (!el?.requestFullscreen) return;
+    try {
+      await el.requestFullscreen();
+      await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })
+        .lock?.('landscape')
+        .catch(() => undefined);
+    } catch {
+      /* not allowed here: the inline player keeps working */
+    }
+  };
+
   return (
     <div className="space-y-2">
-      <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-black border border-[#26294a]">
+      <div
+        ref={frameRef}
+        className="relative w-full aspect-video sm:rounded-xl overflow-hidden bg-black sm:border border-[#26294a]"
+      >
         {/* The IFrame API replaces this div with the player iframe. */}
-        <div className="absolute inset-0">
+        {/* The player is mounted taller than the frame and the excess is cropped away. The video stays
+            fully visible (it is letterboxed inside the taller player) while YouTube's title bar, logo and
+            "more videos" strip, which live in the letterbox bands, fall outside the frame. */}
+        <div className="absolute left-0 w-full pointer-events-none" style={{ top: '-25%', height: '150%' }}>
           <div ref={mountRef} className="w-full h-full" />
         </div>
+        {!playing && !finished && !error && (
+          <div className="absolute inset-0 bg-black flex items-center justify-center text-[11px] text-[#71789c]">
+            Loading ad…
+          </div>
+        )}
         {/* Swallows clicks so the viewer can't pause the video or open YouTube links. */}
-        <div className="absolute inset-0" aria-hidden="true" />
+        <div className="absolute inset-0" aria-hidden="true" onClick={unmuteOnClick} />
+        {muted && !finished && !error && (
+          <div className="absolute bottom-2 left-2 px-2 py-1 rounded bg-black/70 text-[11px] text-white pointer-events-none flex items-center gap-1">
+            <VolumeX className="w-3 h-3" /> Tap to turn sound on
+          </div>
+        )}
         {finished && !error && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/80 text-xs font-semibold text-emerald-300">
             Ad complete
           </div>
+        )}
+        {isFullscreen && (
+          <button
+            type="button"
+            onClick={exitFullscreen}
+            aria-label="Exit full screen"
+            title="Exit full screen"
+            className="absolute top-3 right-3 z-10 w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 border border-white/30 flex items-center justify-center text-white cursor-pointer"
+          >
+            <Minimize2 className="w-5 h-5" />
+          </button>
         )}
         {error && (
           <div className="absolute inset-0 flex items-center justify-center p-4 bg-black/90 text-xs text-rose-300 text-center">
@@ -285,7 +354,7 @@ export const YouTubeAdPlayer: React.FC<YouTubeAdPlayerProps> = ({
         )}
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 px-4 pb-2 sm:px-0 sm:pb-0">
         <button
           type="button"
           onClick={toggleMute}
@@ -303,6 +372,15 @@ export const YouTubeAdPlayer: React.FC<YouTubeAdPlayerProps> = ({
         <span className="shrink-0 text-[11px] font-mono text-[#a488ff]">
           {Math.min(Math.floor(watched), AD_MAX_SECONDS)}s / {AD_MAX_SECONDS}s
         </span>
+        <button
+          type="button"
+          onClick={goFullscreen}
+          disabled={!ready || !!error || finished}
+          className="shrink-0 w-8 h-8 rounded-full bg-[#201c44] border border-[#3f317e] flex items-center justify-center text-[#c7b4fd] hover:text-white disabled:opacity-40 cursor-pointer"
+          aria-label="Full screen"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
       </div>
     </div>
   );

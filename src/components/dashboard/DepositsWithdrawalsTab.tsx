@@ -15,7 +15,8 @@ import {
   ListOrdered
 } from 'lucide-react';
 import { useDashboard } from '../../context/DashboardContext';
-import { ApiNetwork } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
+import { ApiDeposit, ApiMpesaInfo, ApiNetwork, paymentsApi } from '../../lib/api';
 
 export const DepositsWithdrawalsTab: React.FC = () => {
   const { 
@@ -25,7 +26,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
     deposits, 
     requestWithdrawal, 
     packages,
-    pendingDeposit,
+    pendingDeposit: openDeposit,
     createDeposit,
     simulateDeposit,
     canSimulateDeposits,
@@ -35,22 +36,55 @@ export const DepositsWithdrawalsTab: React.FC = () => {
     refresh,
   } = useDashboard();
 
+  const [mpesa, setMpesa] = useState<ApiMpesaInfo | null>(null);
+  const [mpesaCode, setMpesaCode] = useState('');
+  const [mpesaPhone, setMpesaPhone] = useState('');
+  useEffect(() => {
+    paymentsApi.mpesaInfo().then(setMpesa).catch(() => setMpesa(null));
+  }, []);
+  const kesRate = mpesa ? Number(mpesa.kes_per_usd) : 0;
+  const kes = (usd: number) => `KES ${Math.round(usd * kesRate).toLocaleString()}`;
+
   const [subTab, setSubTab] = useState<'withdraw' | 'deposit' | 'ledger'>('withdraw');
 
   // Withdrawal form state
   const [withdrawAmount, setWithdrawAmount] = useState<string>('');
-  const [withdrawNetwork, setWithdrawNetwork] = useState<ApiNetwork>('TRC-20');
-  const [withdrawAddress, setWithdrawAddress] = useState<string>(userProfile.walletWhitelist.trc20);
+  const [withdrawNetwork, setWithdrawNetwork] = useState<ApiNetwork>('MPESA');
+  const [withdrawAddress, setWithdrawAddress] = useState<string>('');
   const [feedbackMsg, setFeedbackMsg] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
   const [submittingWithdrawal, setSubmittingWithdrawal] = useState(false);
 
   // Deposit state
   const [depositPackageId, setDepositPackageId] = useState<string>('');
-  const [depositNetwork, setDepositNetwork] = useState<ApiNetwork>('TRC-20');
+  const [depositNetwork, setDepositNetwork] = useState<ApiNetwork>('MPESA');
   const [copiedAddress, setCopiedAddress] = useState<boolean>(false);
   const [showQr, setShowQr] = useState<boolean>(false);
   const [depositBusy, setDepositBusy] = useState<boolean>(false);
   const [depositError, setDepositError] = useState<string | null>(null);
+
+  // Crypto rails are only offered to Pro members (withdrawals) or when the Pro package is
+  // selected (deposits). Everyone else defaults to M-Pesa, and the demo account is M-Pesa only.
+  // The deposit the user just marked as paid stays on screen for this visit only; after a reload
+  // they get the package/payment-method choice again.
+  const [claimedDeposit, setClaimedDeposit] = useState<ApiDeposit | null>(null);
+  const pendingDeposit = openDeposit ?? claimedDeposit;
+
+  const { user } = useAuth();
+  const isDemoUser = user?.username === 'demo';
+  const cryptoWithdrawAllowed = !isDemoUser && userProfile.tier === 'pro';
+  const selectedPackage = packages.find((p) => p.id === depositPackageId);
+  const cryptoDepositAllowed = !isDemoUser && selectedPackage?.code === 'pro';
+
+  useEffect(() => {
+    if (!cryptoWithdrawAllowed && withdrawNetwork !== 'MPESA') {
+      setWithdrawNetwork('MPESA');
+      setWithdrawAddress('');
+    }
+  }, [cryptoWithdrawAllowed, withdrawNetwork]);
+
+  useEffect(() => {
+    if (!cryptoDepositAllowed && depositNetwork !== 'MPESA') setDepositNetwork('MPESA');
+  }, [cryptoDepositAllowed, depositNetwork]);
 
   // Default to the package the participant already has, else the first one on offer.
   useEffect(() => {
@@ -67,7 +101,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
   }, [pendingDeposit?.id, refresh]);
 
   const walletFor = (net: ApiNetwork) =>
-    net === 'TRC-20' ? userProfile.walletWhitelist.trc20 : net === 'ERC-20' ? userProfile.walletWhitelist.erc20 : userProfile.walletWhitelist.polygon;
+    net === 'MPESA' ? '' : net === 'TRC-20' ? userProfile.walletWhitelist.trc20 : net === 'ERC-20' ? userProfile.walletWhitelist.erc20 : userProfile.walletWhitelist.polygon;
 
   const calculateFee = () => {
     const val = parseFloat(withdrawAmount) || 0;
@@ -233,12 +267,13 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                 <label className="text-xs font-semibold text-[#8f96b9] block mb-1.5">
                   Select Payout Blockchain Network:
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {[
+                    { id: 'MPESA', label: 'M-Pesa (KES)', sub: 'Admin approval' },
                     { id: 'TRC-20', label: 'TRON (TRC-20)', sub: '~2 min dispatch' },
                     { id: 'ERC-20', label: 'Ethereum (ERC-20)', sub: '~10 min dispatch' },
                     { id: 'POLYGON', label: 'Polygon PoS', sub: '~3 min dispatch' },
-                  ].map((net) => (
+                  ].filter((net) => net.id === 'MPESA' || cryptoWithdrawAllowed).map((net) => (
                     <button
                       key={net.id}
                       type="button"
@@ -260,7 +295,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="text-xs font-semibold text-[#8f96b9]">
-                    Destination {withdrawNetwork} Address:
+                    {withdrawNetwork === 'MPESA' ? 'M-Pesa phone number:' : `Destination ${withdrawNetwork} Address:`}
                   </label>
                   {withdrawAddress && withdrawAddress === walletFor(withdrawNetwork) && (
                     <span className="text-[10px] text-emerald-400 flex items-center gap-1">
@@ -274,7 +309,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                   value={withdrawAddress}
                   onChange={(e) => setWithdrawAddress(e.target.value)}
                   className="w-full bg-[#0b0c16] border border-[#242747] rounded-xl py-2.5 px-3 text-white text-xs font-mono focus:border-[#7c5cfc] outline-none"
-                  placeholder="Enter your payout address"
+                  placeholder={withdrawNetwork === 'MPESA' ? 'e.g. 0712 345 678' : 'Enter your payout address'}
                 />
               </div>
 
@@ -282,7 +317,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
               <div className="p-4 rounded-2xl bg-[#0b0c16] border border-[#1e213d] text-xs space-y-2">
                 <div className="flex justify-between text-[#8288a7]">
                   <span>{userProfile.tier === 'none' ? 'Platform' : userProfile.tier.toUpperCase()} Fee ({(feeRate * 100).toFixed(1)}%):</span>
-                  <span className="font-mono text-white">${calculateFee()} USDT</span>
+                  <span className="font-mono text-white">${calculateFee()} {withdrawNetwork === 'MPESA' ? 'USD' : 'USDT'}</span>
                 </div>
                 <div className="flex justify-between text-[#8288a7]">
                   <span>Network Gas Surcharge:</span>
@@ -290,9 +325,25 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                 </div>
                 <div className="flex justify-between font-bold text-white pt-2 border-t border-[#1d203a]">
                   <span>Net Expected Receipt:</span>
-                  <span className="font-mono text-emerald-400 text-sm">${calculateNet()} USDT</span>
+                  <span className="font-mono text-emerald-400 text-sm">
+                    {withdrawNetwork === 'MPESA' && kesRate ? kes(parseFloat(calculateNet())) : `$${calculateNet()} USDT`}
+                  </span>
                 </div>
+                {withdrawNetwork === 'MPESA' && (
+                  <p className="text-[11px] text-amber-300 pt-1">
+                    M-Pesa payouts are reviewed by an admin. Your request is sent for approval and the money is sent to this number once approved
+                    {kesRate ? ` (rate: 1 USD = KES ${kesRate.toFixed(2)}).` : '.'}
+                  </p>
+                )}
               </div>
+
+              {(!hasActivePackage || availableBalance < minWithdrawal) && (
+                <p className="text-[11px] text-amber-300">
+                  {!hasActivePackage
+                    ? 'You need an active participation package to withdraw.'
+                    : `You need at least $${minWithdrawal.toFixed(2)} available to withdraw.`}
+                </p>
+              )}
 
               {feedbackMsg && (
                 <div className={`p-3 rounded-xl text-xs flex items-center gap-2 ${
@@ -307,10 +358,10 @@ export const DepositsWithdrawalsTab: React.FC = () => {
 
               <button
                 type="submit"
-                disabled={submittingWithdrawal || !hasActivePackage || availableBalance < minWithdrawal}
+                disabled={submittingWithdrawal || !(parseFloat(withdrawAmount) > 0) || withdrawAddress.trim().length < 9}
                 className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#6b45f6] to-[#8f6dff] hover:from-[#7651fc] hover:to-[#9f80ff] text-white text-xs font-bold tracking-wide transition-all shadow-md shadow-[#734eff]/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
-                <span>{submittingWithdrawal ? 'Submitting…' : `Request Payout of $${calculateNet()} USDT`}</span>
+                <span>{submittingWithdrawal ? 'Submitting…' : withdrawNetwork === 'MPESA' ? 'Send withdrawal request to admin' : `Request Payout of $${calculateNet()} USDT`}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>
@@ -406,7 +457,83 @@ export const DepositsWithdrawalsTab: React.FC = () => {
               </p>
             </div>
 
-            {pendingDeposit ? (
+            {pendingDeposit && pendingDeposit.network === 'MPESA' ? (
+              <div className="p-4 rounded-2xl bg-[#0b0c16] border border-[#212440] space-y-3">
+                <span className="text-xs font-semibold text-[#888fae] block">
+                  Send exactly {kesRate ? kes(Number(pendingDeposit.expected_amount)) : `$${Number(pendingDeposit.expected_amount).toFixed(2)}`} via M-Pesa
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  <div className="p-3 bg-[#141527] rounded-xl border border-[#242747]">
+                    <span className="text-[10px] text-[#71789c] block">Send money to</span>
+                    <span className="font-mono text-white text-sm select-all">{mpesa?.phone ?? '…'}</span>
+                    <span className="text-[10px] text-[#8c94b7] block">{mpesa?.account_name}</span>
+                  </div>
+                  <div className="p-3 bg-[#141527] rounded-xl border border-[#242747]">
+                    <span className="text-[10px] text-[#71789c] block">Put this in the message / reference</span>
+                    <span className="font-mono text-white text-sm select-all">{pendingDeposit.address}</span>
+                  </div>
+                </div>
+                <ol className="text-[11px] text-[#8c94b7] list-decimal pl-4 space-y-0.5">
+                  <li>M-Pesa menu → Send Money → enter the number above.</li>
+                  <li>Enter the exact KES amount shown.</li>
+                  <li>Tap “I've paid”. An admin is notified and verifies the payment. Adding your number and the 10-character code from the SMS (optional) speeds this up.</li>
+                </ol>
+                {pendingDeposit.status === 'pending' ? (
+                  <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-800/40 text-amber-300 text-xs flex items-center gap-2">
+                    <Clock className="w-4 h-4 shrink-0" /> Admin notified{pendingDeposit.tx_hash ? ` · code ${pendingDeposit.tx_hash}` : ''}{pendingDeposit.payer_phone ? ` · from +${pendingDeposit.payer_phone}` : ''}. Waiting for an admin to confirm your payment.
+                    <button
+                      type="button"
+                      onClick={() => setClaimedDeposit(null)}
+                      className="ml-auto shrink-0 px-3 py-1.5 rounded-lg bg-amber-900/50 hover:bg-amber-800/60 text-amber-200 font-bold cursor-pointer"
+                    >
+                      Done
+                    </button>
+                  </div>
+                ) : (
+                  <form
+                    className="flex flex-col sm:flex-row gap-2"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      setDepositBusy(true);
+                      setDepositError(null);
+                      try {
+                        setClaimedDeposit(await paymentsApi.submitMpesaCode(pendingDeposit.id, mpesaCode, mpesaPhone));
+                        setMpesaCode('');
+                        setMpesaPhone('');
+                        await refresh();
+                      } catch (err) {
+                        setDepositError(err instanceof Error ? err.message : 'Could not submit the code.');
+                      } finally {
+                        setDepositBusy(false);
+                      }
+                    }}
+                  >
+                    <input
+                      type="tel"
+                      value={mpesaPhone}
+                      onChange={(e) => setMpesaPhone(e.target.value)}
+                      placeholder="Your M-Pesa number (optional)"
+                      className="flex-1 bg-[#0b0c16] border border-[#242747] rounded-xl py-2.5 px-3 text-white text-xs font-mono focus:border-[#7c5cfc] outline-none"
+                    />
+                    <input
+                      value={mpesaCode}
+                      onChange={(e) => setMpesaCode(e.target.value.toUpperCase())}
+                      maxLength={10}
+                      placeholder="M-Pesa code (optional), e.g. SGH7K2L9QX"
+                      className="flex-1 bg-[#0b0c16] border border-[#242747] rounded-xl py-2.5 px-3 text-white text-xs font-mono focus:border-[#7c5cfc] outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={depositBusy}
+                      className="px-5 rounded-xl bg-[#6b45f6] hover:bg-[#7651fc] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      I've paid
+                    </button>
+                  </form>
+                )}
+                <p className="text-[11px] text-[#71789c]">Reference expires {new Date(pendingDeposit.expires_at).toLocaleString()}.</p>
+              </div>
+            ) : pendingDeposit ? (
               <div className="p-4 rounded-2xl bg-[#0b0c16] border border-[#212440] space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#888fae]">
@@ -494,9 +621,9 @@ export const DepositsWithdrawalsTab: React.FC = () => {
 
                 {/* Network Selector */}
                 <div>
-                  <label className="text-xs font-semibold text-[#8f96b9] block mb-2">Select blockchain rail:</label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {([['TRC-20', 'USDT · Lowest fees'], ['ERC-20', 'USDT · Ethereum'], ['POLYGON', 'USDC · Polygon']] as const).map(([net, sub]) => (
+                  <label className="text-xs font-semibold text-[#8f96b9] block mb-2">Select payment method:</label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {([['MPESA', 'KES · Send to our number'], ['TRC-20', 'USDT · Lowest fees'], ['ERC-20', 'USDT · Ethereum'], ['POLYGON', 'USDC · Polygon']] as const).filter(([net]) => net === 'MPESA' || cryptoDepositAllowed).map(([net, sub]) => (
                       <button
                         key={net}
                         type="button"
@@ -507,7 +634,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                             : 'bg-[#0e0f1e] border-[#1f223d] text-[#71789c] hover:text-white'
                         }`}
                       >
-                        <span className="text-xs font-bold block">{net}</span>
+                        <span className="text-xs font-bold block">{net === 'MPESA' ? 'M-Pesa' : net}</span>
                         <span className="text-[10px] text-[#a488ff] block">{sub}</span>
                       </button>
                     ))}
@@ -520,7 +647,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                   disabled={depositBusy || !depositPackageId}
                   className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#6b45f6] to-[#8f6dff] hover:from-[#7651fc] hover:to-[#9f80ff] text-white text-xs font-bold tracking-wide transition-all shadow-md shadow-[#734eff]/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
-                  <span>{depositBusy ? 'Generating…' : 'Generate my deposit address'}</span>
+                  <span>{depositBusy ? 'Generating…' : depositNetwork === 'MPESA' ? 'Get M-Pesa payment details' : 'Generate my deposit address'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </>

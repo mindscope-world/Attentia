@@ -56,6 +56,6 @@ async def authenticate(session: AsyncSession, identifier: str, password: str) ->
     user = await session.scalar(
         select(User).where(or_(func.lower(User.email) == ident, User.username == ident))
     )
-    if user is None or not user.is_active or not verify_password(password, user.password_hash):
+    if user is None or not verify_password(password, user.password_hash):
         return None
-    return user
+    return user  # callers must check is_active (suspended accounts authenticate but may not sign in)

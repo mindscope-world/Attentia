@@ -30,6 +30,27 @@ export const AdminUsers: React.FC<Props> = ({ currentUserId, notify }) => {
     return () => clearTimeout(t);
   }, [load]);
 
+  const quickSuspend = async (u: AdminUser) => {
+    const reason = window.prompt(`Suspend ${u.username}? They are signed out immediately and cannot log in.\n\nReason (required):`);
+    if (!reason || reason.trim().length < 3) return;
+    try {
+      await adminApi.ban(u.id, reason.trim());
+      notify(`${u.username} suspended.`);
+      load();
+    } catch (e) {
+      notify(errMsg(e), true);
+    }
+  };
+  const quickReinstate = async (u: AdminUser) => {
+    try {
+      await adminApi.unban(u.id);
+      notify(`${u.username} reinstated.`);
+      load();
+    } catch (e) {
+      notify(errMsg(e), true);
+    }
+  };
+
   const open = (id: string) => adminApi.userDetail(id).then(setDetail).catch((e) => notify(errMsg(e), true));
   const refreshAll = (id: string) => {
     load();
@@ -52,7 +73,7 @@ export const AdminUsers: React.FC<Props> = ({ currentUserId, notify }) => {
             </select>
           </Field>
           <label className="flex items-center gap-2 text-xs text-[#aab1d3] pb-2 cursor-pointer">
-            <input type="checkbox" checked={bannedOnly} onChange={(e) => setBannedOnly(e.target.checked)} /> Banned only
+            <input type="checkbox" checked={bannedOnly} onChange={(e) => setBannedOnly(e.target.checked)} /> Suspended only
           </label>
         </div>
         <Table head={['User', 'Role', 'KYC', 'Balance', 'Status', 'Joined', '']} isEmpty={!loading && users.length === 0} empty="No users match.">
@@ -69,10 +90,24 @@ export const AdminUsers: React.FC<Props> = ({ currentUserId, notify }) => {
                 <Badge tone={u.kyc_status === 'verified' ? 'green' : u.kyc_status === 'rejected' ? 'red' : 'gray'}>{u.kyc_status}</Badge>
               </td>
               <td className="pr-4 font-mono">{fmtMoney(u.available)}</td>
-              <td className="pr-4">{u.is_active ? <Badge tone="green">active</Badge> : <Badge tone="red">banned</Badge>}</td>
+              <td className="pr-4">{u.is_active ? <Badge tone="green">active</Badge> : <Badge tone="red">suspended</Badge>}</td>
               <td className="pr-4 whitespace-nowrap">{fmtDate(u.created_at)}</td>
-              <td className="text-right">
-                <Btn onClick={() => open(u.id)}>Manage</Btn>
+              <td className="text-right whitespace-nowrap">
+                <div className="flex gap-2 justify-end">
+                  {u.is_active ? (
+                    u.role !== 'admin' &&
+                    u.id !== currentUserId && (
+                      <Btn variant="danger" onClick={() => quickSuspend(u)}>
+                        Suspend
+                      </Btn>
+                    )
+                  ) : (
+                    <Btn variant="primary" onClick={() => quickReinstate(u)}>
+                      Reinstate
+                    </Btn>
+                  )}
+                  <Btn onClick={() => open(u.id)}>Manage</Btn>
+                </div>
               </td>
             </tr>
           ))}
@@ -87,6 +122,10 @@ export const AdminUsers: React.FC<Props> = ({ currentUserId, notify }) => {
           isSelf={detail.user.id === currentUserId}
           notify={notify}
           onChanged={() => refreshAll(detail.user.id)}
+          onDeleted={() => {
+            setDetail(null);
+            load();
+          }}
           onClose={() => setDetail(null)}
           setDetail={setDetail}
         />
@@ -100,11 +139,13 @@ const UserPanel: React.FC<{
   isSelf: boolean;
   notify: Props['notify'];
   onChanged: () => void;
+  onDeleted: () => void;
   onClose: () => void;
   setDetail: (d: AdminUserDetail) => void;
-}> = ({ detail, isSelf, notify, onChanged, onClose, setDetail }) => {
+}> = ({ detail, isSelf, notify, onChanged, onDeleted, onClose, setDetail }) => {
   const u = detail.user;
   const [banReason, setBanReason] = useState('');
+  const [deleteConfirm, setDeleteConfirm] = useState('');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -182,25 +223,58 @@ const UserPanel: React.FC<{
 
           {u.is_active ? (
             <div className="space-y-2">
-              <Field label="Ban account">
+              <Field label="Suspend account">
                 <input className={inputCls} placeholder="Reason (required)" value={banReason} onChange={(e) => setBanReason(e.target.value)} />
               </Field>
               <Btn
                 variant="danger"
                 disabled={busy || isSelf || banReason.trim().length < 3}
-                onClick={() => run(() => adminApi.ban(u.id, banReason.trim()), 'Account banned.')}
+                onClick={() => run(() => adminApi.ban(u.id, banReason.trim()), 'Account suspended.')}
               >
-                {isSelf ? 'Cannot ban yourself' : 'Ban account'}
+                {isSelf ? 'Cannot suspend yourself' : 'Suspend account'}
               </Btn>
-              <p className="text-[10px] text-[#71789c]">Banned users are signed out immediately and cannot log in. Admins must be demoted first.</p>
+              <p className="text-[10px] text-[#71789c]">Suspended users are signed out immediately and cannot log in; they are told their account is suspended. Admins must be demoted first.</p>
             </div>
           ) : (
             <div className="space-y-2">
               <p className="text-xs text-red-300">
-                Banned {fmtDate(u.banned_at)}: {u.ban_reason}
+                Suspended {fmtDate(u.banned_at)}: {u.ban_reason}
               </p>
-              <Btn variant="primary" disabled={busy} onClick={() => run(() => adminApi.unban(u.id), 'Account restored.')}>
-                Unban account
+              <Btn variant="primary" disabled={busy} onClick={() => run(() => adminApi.unban(u.id), 'Account reinstated.')}>
+                Reinstate account
+              </Btn>
+            </div>
+          )}
+
+          {!isSelf && u.role !== 'admin' && (
+            <div className="space-y-2 rounded-2xl border border-red-800/50 bg-red-950/20 p-3">
+              <h4 className="text-[10px] uppercase font-mono font-bold text-red-300">Danger zone · delete permanently</h4>
+              <p className="text-[10px] text-[#9aa1c2]">
+                Erases this account and all its ledger history, deposits, withdrawals and tasks. This cannot be undone. Suspend the account instead if you may need the records.
+              </p>
+              <input
+                className={inputCls}
+                placeholder={`Type "${u.username}" to confirm`}
+                value={deleteConfirm}
+                onChange={(e) => setDeleteConfirm(e.target.value)}
+              />
+              <Btn
+                variant="danger"
+                disabled={busy || deleteConfirm.trim() !== u.username}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await adminApi.deleteUser(u.id, deleteConfirm.trim());
+                    notify(`${u.username} was permanently deleted.`);
+                    onDeleted();
+                  } catch (e) {
+                    notify(errMsg(e), true);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Delete account permanently
               </Btn>
             </div>
           )}

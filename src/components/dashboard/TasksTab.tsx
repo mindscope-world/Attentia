@@ -308,11 +308,6 @@ export const TasksTab: React.FC = () => {
                     <span className="text-[10px] font-bold uppercase tracking-wider text-[#a488ff] bg-[#1f1b40] px-2.5 py-0.5 rounded border border-[#3c3175]">
                       {task.category}
                     </span>
-                    {task.isDemo && (
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 bg-amber-950/50 px-2 py-0.5 rounded border border-amber-800/50">
-                        Demo
-                      </span>
-                    )}
                   </span>
                   <div className="flex items-center gap-1 text-xs font-mono font-bold text-emerald-400">
                     <span>+${task.reward.toFixed(2)}</span>
@@ -375,22 +370,17 @@ export const TasksTab: React.FC = () => {
 
       {/* Interactive Task Verification Modal */}
       {activeModalTask && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fade-in">
-          <div className="relative w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-3xl bg-[#131427] border-2 border-[#2f335b] shadow-2xl p-6 sm:p-8 text-left">
+        <div className="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center sm:p-4 bg-black/85 backdrop-blur-md animate-fade-in">
+          <div className="relative w-full sm:max-w-xl h-[100dvh] sm:h-auto sm:max-h-[92vh] overflow-y-auto overscroll-contain sm:rounded-3xl bg-[#131427] sm:border-2 border-[#2f335b] shadow-2xl p-0 sm:p-8 text-left pb-[env(safe-area-inset-bottom)]">
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-4 border-b border-[#212443] mb-5">
-              <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-2 px-4 py-3 sm:px-0 sm:pt-0 sm:pb-4 border-b border-[#212443] sm:mb-5">
+              <div className="flex items-center gap-2 flex-wrap min-w-0">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-[#a488ff] bg-[#221c4b] px-2.5 py-0.5 rounded border border-[#3e317d]">
                   {activeModalTask.category}
                 </span>
                 <span className="text-xs text-[#71789c]">
                   Sponsor: <strong className="text-white">{activeModalTask.sponsor}</strong>
                 </span>
-                {activeModalTask.isDemo && (
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 bg-amber-950/50 px-2 py-0.5 rounded border border-amber-800/50">
-                    Demonstration content
-                  </span>
-                )}
               </div>
 
               <button
@@ -401,8 +391,21 @@ export const TasksTab: React.FC = () => {
               </button>
             </div>
 
+            {/* The ad spans the full width on phones and stays pinned while the form scrolls beneath it. */}
+            {activeModalTask.youtubeId && (
+              <div className="sticky top-0 z-20 bg-black sm:static sm:bg-transparent sm:mb-5">
+                <YouTubeAdPlayer
+                  key={activeModalTask.id}
+                  videoId={activeModalTask.youtubeId}
+                  onWatchedChange={handleWatchedChange}
+                  onPlaybackEvent={handlePlaybackEvent}
+                />
+              </div>
+            )}
+
+            <div className="p-4 sm:p-0">
             {/* Task Content / Simulation Creative Area */}
-            <div className="rounded-2xl bg-[#0b0c16] border border-[#212440] p-5 mb-5 space-y-4">
+            <div className="rounded-2xl bg-[#0b0c16] border border-[#212440] p-4 sm:p-5 mb-5 space-y-4">
               <div className="flex items-center justify-between">
                 <h4 className="text-sm sm:text-base font-bold text-white">
                   {activeModalTask.title}
@@ -416,12 +419,11 @@ export const TasksTab: React.FC = () => {
                 {activeModalTask.description}
               </p>
 
-              {activeModalTask.youtubeId && (
-                <YouTubeAdPlayer
-                  key={activeModalTask.id}
-                  videoId={activeModalTask.youtubeId}
-                  onWatchedChange={handleWatchedChange}
-                  onPlaybackEvent={handlePlaybackEvent}
+              {!activeModalTask.youtubeId && activeModalTask.mediaUrl && (
+                <img
+                  src={activeModalTask.mediaUrl}
+                  alt={activeModalTask.title}
+                  className="w-full max-h-72 object-contain rounded-xl bg-black border border-[#26294a]"
                 />
               )}
 
@@ -565,6 +567,7 @@ export const TasksTab: React.FC = () => {
                   )}
                 </button>
               )}
+            </div>
             </div>
           </div>
         </div>

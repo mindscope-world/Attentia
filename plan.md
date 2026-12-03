@@ -2,7 +2,7 @@
 
 Attention-rewards marketing platform: advertisers fund campaigns, verified participants watch sponsored content, rate it, and earn micro-rewards.
 
-_Last reviewed: 2026-11-27, against commit `90a2e28` (branch `feat/dashboard-api`)._
+_Last reviewed: 2026-11-27, against commit `50d91b7` (PR #5 merged)._
 
 ## Legend
 
@@ -16,12 +16,19 @@ _Last reviewed: 2026-11-27, against commit `90a2e28` (branch `feat/dashboard-api
 
 There are now two halves:
 
-- **Backend (done at the API level).** FastAPI + PostgreSQL + Redis + Celery + S3-compatible storage, all in Docker Compose. Modules: users/auth, packages, campaigns, assets (uploads, FFmpeg, YouTube), verification, rewards (ledger), payments (deposits and withdrawals) and analytics. 36 integration tests pass against real Postgres, Redis and S3.
+- **Backend (done at the API level).** FastAPI + PostgreSQL + Redis + Celery + S3-compatible storage, all in Docker Compose. Modules: users/auth, packages, campaigns, assets (uploads, FFmpeg, YouTube), verification, rewards (ledger), payments (deposits and withdrawals) and analytics. 40 integration tests pass against real Postgres, Redis and S3.
 - **Frontend (participant dashboard now API-backed).** Login, registration, tasks, balances, history, deposits, withdrawals, packages and profile all come from the API. `DashboardContext` no longer holds mock state; the server verifies tasks and credits rewards. The one exception is the referral programme, which has no backend and shows labelled preview data (`src/data/referrals.ts`).
 
-The participant dashboard is wired to the API (see the latest progress table). The admin dashboard (`/admin`) now exists and is fully API-backed. There is still no advertiser dashboard UI, although the advertiser API endpoints exist.
+The participant dashboard is wired to the API (see the latest progress table). The admin dashboard (`/admin`) now exists and is fully API-backed. The advertiser dashboard (`/advertiser`) now exists too.
 
 ## Progress since the last review (2026-11-27)
+
+| Change | Detail |
+|---|---|
+| **Advertiser dashboard** at `/advertiser` | Overview (live campaigns, verified views, completion, rating, spend, cost per view, budget remaining), Campaigns (create, edit, publish, pause, resume, delete drafts, per-campaign Insights with answer breakdown and recent feedback), Creatives (add YouTube videos, upload images). Open to advertisers and admins; linked from the user dashboard header. Image creatives now display in the participant task window. |
+| **Fixes found while building it** | Advertisers could not create a campaign without explicitly sending `is_demo: false` (the default was `true`, which is admin-only); it now defaults to real for non-admins. Added `DELETE /campaigns/{id}` so owners can delete unpublished drafts that have no views. |
+
+### Earlier in this review
 
 | Change | Detail |
 |---|---|
@@ -89,7 +96,10 @@ The participant dashboard is wired to the API (see the latest progress table). T
 - 🟧 **Audience targeting.** A `targeting` field is stored; the feed does not filter on it yet.
 - 🟢 Campaign activation and expiry (scheduled status sync job)
 - 🟢 Campaign performance tracking (advertiser analytics endpoint)
-- 🟣 Advertiser dashboard UI: upload creatives, configure campaigns, allocate budget, monitor engagement
+- 🟢 Advertiser dashboard UI: add creatives, configure campaigns and budgets, publish or pause, monitor engagement
+- 🟣 Advertiser billing: budgets are allocated per campaign but nothing charges or funds them yet
+- 🟣 Campaign review: an advertiser can publish their own campaign immediately; there is no admin approval step
+- 🟣 Advertiser sign-up: new accounts register as participants and an admin must change the role
 
 ## 4. Attention Verification Engine (§4.3)
 
@@ -209,7 +219,7 @@ The admin dashboard lives at `/admin` (admins only, linked from the user dashboa
 1. ✅ **Wire the participant dashboard to the API.** Done; verified end to end (real player events, server verification, ledger credit).
 2. ✅ **Align ad rules and demo content on the server.** Done (29 s rule, 30 s defaults, 16 seeded demo ads).
 3. ✅ **Admin dashboard v1.** Done (see §5). Still to do: package editor, campaign editor, audit log.
-4. **Advertiser dashboard.** Upload creatives or register YouTube videos, configure campaigns and budgets, and view analytics.
+4. ✅ **Advertiser dashboard.** Done (see §3). Still to do: billing/funding of budgets, an admin approval step, advertiser sign-up.
 5. **Real blockchain deposits.** RPC-backed `ChainMonitor` and production address derivation, starting on testnets; reconciliation and explorer links.
 6. **Security hardening.** Rate limiting, TOTP 2FA, admin audit logs, server-enforced payout whitelist, dev secrets moved to `.env`.
 7. **KYC provider integration** and withdrawal policy enforcement.

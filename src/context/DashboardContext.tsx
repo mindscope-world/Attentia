@@ -293,8 +293,12 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const pendingDeposit = useMemo(
     () =>
+      // An M-Pesa deposit the user already marked as paid ('pending') is with the admin: it must not
+      // take over the page on reload. Only an unpaid one resumes. Crypto 'pending' = transfer seen.
       apiDeposits.find(
-        (d) => (d.status === 'awaiting_payment' || d.status === 'pending') && new Date(d.expires_at).getTime() > Date.now(),
+        (d) =>
+          (d.status === 'awaiting_payment' || (d.status === 'pending' && d.network !== 'MPESA')) &&
+          new Date(d.expires_at).getTime() > Date.now(),
       ) ?? null,
     [apiDeposits],
   );
