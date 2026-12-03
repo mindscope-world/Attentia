@@ -50,6 +50,11 @@ class Settings(BaseSettings):
     deposit_expiry_minutes: int = 60 * 24
     address_derivation_secret: str = "dev-address-secret"
 
+    # M-Pesa (manual rail). Participants send KES to this number; an admin confirms receipt.
+    mpesa_phone: str = "0700 000 000"
+    mpesa_account_name: str = "Attentia Ltd"
+    kes_per_usd: Decimal = Decimal("129")
+
     # Rewards
     platform_fee_pct: Decimal = Decimal("0")
 

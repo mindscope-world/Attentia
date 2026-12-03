@@ -2,7 +2,7 @@ import uuid
 from decimal import Decimal
 
 from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core import cache, storage
 from app.modules.assets import youtube
@@ -20,7 +20,7 @@ from app.modules.campaigns.service import live_campaigns_stmt, utc_today
 from app.modules.rewards.service import calculate_reward
 from app.modules.users.deps import AdvertiserOrAdmin, CurrentUser, DbSession
 from app.modules.users.models import Role, User
-from app.modules.verification.models import Interaction
+from app.modules.verification.models import Interaction, InteractionStatus
 from app.modules.verification.service import daily_quota
 
 router = APIRouter(prefix="/campaigns", tags=["campaigns"])
@@ -84,7 +84,10 @@ async def feed(user: CurrentUser, session: DbSession) -> FeedOut:
     done_today = set(
         await session.scalars(
             select(Interaction.campaign_id).where(
-                Interaction.user_id == user.id, Interaction.day == utc_today()
+                Interaction.user_id == user.id,
+                Interaction.day == utc_today(),
+                # An attempt that was started but not submitted can still be resumed.
+                Interaction.status != InteractionStatus.started,
             )
         )
     )
@@ -133,9 +136,13 @@ async def list_campaigns(user: AdvertiserOrAdmin, session: DbSession, status_: C
 @router.post("", response_model=CampaignOut, status_code=status.HTTP_201_CREATED)
 async def create_campaign(body: CampaignIn, user: AdvertiserOrAdmin, session: DbSession) -> Campaign:
     await _check_asset(session, body.asset_id, user)
-    if user.role != Role.admin and body.is_demo:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only admins can create demo campaigns")
-    c = Campaign(**body.model_dump(), advertiser_id=user.id, status=CampaignStatus.draft)
+    data = body.model_dump()
+    if user.role != Role.admin:
+        # Demo content is admin-only. Asking for it explicitly is an error; leaving it unset means "real".
+        if "is_demo" in body.model_fields_set and body.is_demo:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only admins can create demo campaigns")
+        data["is_demo"] = False
+    c = Campaign(**data, advertiser_id=user.id, status=CampaignStatus.draft)
     session.add(c)
     await session.commit()
     await session.refresh(c)
@@ -187,3 +194,20 @@ async def set_status(
     await session.refresh(c)
     await _invalidate()
     return c
+
+
+@router.delete("/{campaign_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_draft(campaign_id: uuid.UUID, user: AdvertiserOrAdmin, session: DbSession) -> None:
+    """Delete your own campaign while it is still a draft with no recorded views.
+
+    Anything that has run is kept for the audit trail; hide it by pausing instead (admins can force-delete).
+    """
+    c = await _get_owned(session, campaign_id, user)
+    if c.status != CampaignStatus.draft:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Only draft campaigns can be deleted. Pause the campaign instead.")
+    n = await session.scalar(select(func.count(Interaction.id)).where(Interaction.campaign_id == c.id))
+    if n:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This campaign has recorded views. Pause it instead.")
+    await session.delete(c)
+    await session.commit()
+    await _invalidate()
