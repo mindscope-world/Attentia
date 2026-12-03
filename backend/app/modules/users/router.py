@@ -49,6 +49,11 @@ async def login(body: LoginIn, session: DbSession) -> TokenOut:
     user = await authenticate(session, body.identifier, body.password)
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid username/email or password.")
+    if not user.is_active:
+        # Only revealed once the password is correct, so this can't be used to probe for accounts.
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Your account has been suspended. Please contact support to have it reviewed."
+        )
     return _token_for(user)
 
 

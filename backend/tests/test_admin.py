@@ -13,13 +13,27 @@ async def test_admin_endpoints_require_admin(client, demo, advertiser):
         assert (await client.get("/admin/deposits", headers=h)).status_code in (401, 403)
 
 
+async def test_admin_can_permanently_delete_a_user(client, admin, demo):
+    uid = await _demo_id(client, admin)
+    assert (await client.delete(f"/admin/users/{uid}", headers=admin)).status_code == 400  # needs confirmation
+    assert (await client.delete(f"/admin/users/{uid}", params={"confirm": "nope"}, headers=admin)).status_code == 400
+    assert (await client.delete(f"/admin/users/{uid}", params={"confirm": "demo"}, headers=demo)).status_code == 403
+    r = await client.delete(f"/admin/users/{uid}", params={"confirm": "demo"}, headers=admin)
+    assert r.status_code == 204
+    assert (await client.get(f"/admin/users/{uid}", headers=admin)).status_code == 404
+    login = await client.post("/auth/login", json={"identifier": "demo", "password": "demo-password"})
+    assert login.status_code == 401
+
+
 async def test_ban_blocks_login_and_existing_token_then_unban(client, admin, demo):
     uid = await _demo_id(client, admin)
     r = await client.post(f"/admin/users/{uid}/ban", json={"reason": "fraud"}, headers=admin)
     assert r.status_code == 200 and r.json()["is_active"] is False and r.json()["ban_reason"] == "fraud"
     assert (await client.get("/users/me", headers=demo)).status_code == 401
     bad = await client.post("/auth/login", json={"identifier": "demo", "password": "demo-password"})
-    assert bad.status_code == 401
+    assert bad.status_code == 403 and "suspended" in bad.json()["detail"]
+    wrong = await client.post("/auth/login", json={"identifier": "demo", "password": "wrong-password"})
+    assert wrong.status_code == 401  # no hint that the account exists
     r = await client.get("/admin/users", params={"banned": True}, headers=admin)
     assert [u["username"] for u in r.json()] == ["demo"]
     r = await client.post(f"/admin/users/{uid}/unban", headers=admin)

@@ -6,7 +6,9 @@ from decimal import Decimal
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import String, cast, delete, func, or_, select
+import logging
+
+from sqlalchemy import String, cast, delete, func, or_, select, update
 
 from app.core import cache
 from app.modules.campaigns.models import Campaign
@@ -17,6 +19,7 @@ from app.modules.users.deps import AdminUser, DbSession
 from app.modules.users.models import Role, User
 from app.modules.verification.models import Interaction
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
@@ -75,11 +78,16 @@ class AdminDepositOut(BaseModel):
     user_id: uuid.UUID
     network: Network
     asset: str
+    address: str  # M-Pesa: the ATT- reference the user was told to quote
     expected_amount: Decimal
     received_amount: Decimal | None
     tx_hash: str | None
+    payer_phone: str | None
+    confirmations: int
+    required_confirmations: int
     status: DepositStatus
     created_at: datetime
+    expires_at: datetime
     confirmed_at: datetime | None
 
 
@@ -169,6 +177,45 @@ async def unban_user(user_id: uuid.UUID, _: AdminUser, session: DbSession):
     user.ban_reason = None
     await session.commit()
     return user
+
+
+@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_user(user_id: uuid.UUID, admin: AdminUser, session: DbSession, confirm: str = ""):
+    """Permanently delete an account and everything tied to it (ledger, deposits, withdrawals, tasks).
+
+    Irreversible. The caller must echo the username in `confirm`. Suspend instead if the history matters.
+    """
+    user = await _get_user(session, user_id)
+    if user.id == admin.id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "You cannot delete your own account")
+    if user.role == Role.admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Demote an admin before deleting them")
+    if confirm.strip() != user.username:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Type the account's username to confirm deletion")
+
+    await session.run_sync(lambda s: lock_user(s, user.id))  # serialise with any in-flight ledger posting
+    open_withdrawals = await session.scalar(
+        select(func.count(Withdrawal.id)).where(Withdrawal.user_id == user.id, Withdrawal.status == "requested")
+    )
+    open_deposits = await session.scalar(
+        select(func.count(Deposit.id)).where(Deposit.user_id == user.id, Deposit.status == DepositStatus.pending)
+    )
+    if open_withdrawals or open_deposits:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This user has payments awaiting review "
+            f"({open_withdrawals} withdrawal(s), {open_deposits} deposit(s)). Approve or reject them first.",
+        )
+
+    # Children first: ledger/deposits/withdrawals restrict deletion, deposits point at subscriptions.
+    await session.execute(delete(LedgerEntry).where(LedgerEntry.user_id == user.id))
+    await session.execute(delete(Deposit).where(Deposit.user_id == user.id))
+    await session.execute(update(Withdrawal).where(Withdrawal.reviewed_by == user.id).values(reviewed_by=None))
+    await session.execute(delete(Withdrawal).where(Withdrawal.user_id == user.id))
+    await session.delete(user)  # subscriptions and task interactions cascade in the database
+    await session.commit()
+    await cache.invalidate("analytics:*")
+    log.warning("admin %s permanently deleted user %s (%s)", admin.id, user.id, user.username)
 
 
 @router.post("/users/{user_id}/adjust", response_model=AdminUserDetail)

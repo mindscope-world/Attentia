@@ -189,60 +189,6 @@ export const NetworkTab: React.FC = () => {
         </div>
       </div>
 
-      {/* 3-Tier Override Structure Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="rounded-2xl bg-[#121326] border border-[#272a4e] p-5 shadow-lg relative overflow-hidden">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-[#a488ff] bg-[#221c4b] px-2.5 py-0.5 rounded border border-[#3e317d]">
-              Level 1 (Direct)
-            </span>
-            <span className="text-lg font-mono font-extrabold text-white">8%</span>
-          </div>
-          <h3 className="text-sm font-bold text-white mb-1">Directly Referred Members</h3>
-          <p className="text-xs text-[#8288aa] leading-relaxed mb-4">
-            Earn 8% of all task rewards completed daily by users who register using your referral link.
-          </p>
-          <div className="text-[11px] text-[#71789c] pt-2 border-t border-[#1d203a] flex justify-between">
-            <span>Your Network:</span>
-            <strong className="text-white font-mono">{directCount} Partners</strong>
-          </div>
-        </div>
-
-        <div className="rounded-2xl bg-[#121326] border border-[#272a4e] p-5 shadow-lg relative overflow-hidden">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-[#a488ff] bg-[#221c4b] px-2.5 py-0.5 rounded border border-[#3e317d]">
-              Level 2 (Indirect)
-            </span>
-            <span className="text-lg font-mono font-extrabold text-white">4%</span>
-          </div>
-          <h3 className="text-sm font-bold text-white mb-1">Second-Generation Recruits</h3>
-          <p className="text-xs text-[#8288aa] leading-relaxed mb-4">
-            Earn 4% daily override on tasks completed by partners invited by your direct referrals.
-          </p>
-          <div className="text-[11px] text-[#71789c] pt-2 border-t border-[#1d203a] flex justify-between">
-            <span>Your Network:</span>
-            <strong className="text-white font-mono">{level2Count} Partners</strong>
-          </div>
-        </div>
-
-        <div className="rounded-2xl bg-[#121326] border border-[#272a4e] p-5 shadow-lg relative overflow-hidden">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-[#a488ff] bg-[#221c4b] px-2.5 py-0.5 rounded border border-[#3e317d]">
-              Level 3 (Extended)
-            </span>
-            <span className="text-lg font-mono font-extrabold text-white">2%</span>
-          </div>
-          <h3 className="text-sm font-bold text-white mb-1">Third-Generation Team</h3>
-          <p className="text-xs text-[#8288aa] leading-relaxed mb-4">
-            Earn 2% passive override on all campaign evaluations submitted across your third-tier network.
-          </p>
-          <div className="text-[11px] text-[#71789c] pt-2 border-t border-[#1d203a] flex justify-between">
-            <span>Your Network:</span>
-            <strong className="text-white font-mono">{level3Count} Partners</strong>
-          </div>
-        </div>
-      </div>
-
       {/* Downline Partners Table */}
       <div className="rounded-3xl bg-[#121326] border border-[#232646] p-6 sm:p-8 shadow-xl space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

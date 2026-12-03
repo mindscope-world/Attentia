@@ -12,6 +12,7 @@ export default defineConfig(() => {
       },
     },
     server: {
+      allowedHosts: ['.ngrok-free.app', '.ngrok.app', '.ngrok.io'],
       // Forward API calls to the FastAPI backend during development.
       proxy: {
         '/api': process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8000',

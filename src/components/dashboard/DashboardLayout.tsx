@@ -91,8 +91,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onBackToLandin
       )}
 
       {/* Top Navbar */}
-      <header className="sticky top-0 z-40 bg-[#0c0d1e]/90 backdrop-blur-md border-b border-[#1f223f] px-4 sm:px-8 py-3.5 flex items-center justify-between">
-        <div className="flex items-center gap-4">
+      <header className="sticky top-0 z-40 bg-[#0c0d1e]/90 backdrop-blur-md border-b border-[#1f223f] px-3 sm:px-8 py-2.5 sm:py-3.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 sm:gap-4 min-w-0">
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="md:hidden p-2 rounded-xl bg-[#171933] text-[#8e96b8] hover:text-white"
@@ -106,7 +106,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onBackToLandin
               A
             </div>
             <div className="flex items-center gap-2">
-              <span className="font-extrabold text-white text-base tracking-tight font-display">
+              <span className="hidden min-[440px]:inline font-extrabold text-white text-base tracking-tight font-display">
                 Attentia
               </span>
               <span className="hidden sm:inline-block text-[10px] uppercase font-mono font-bold text-[#a488ff] bg-[#221c4b] px-2 py-0.5 rounded border border-[#3f317e]">
@@ -117,24 +117,32 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onBackToLandin
         </div>
 
         {/* Center / Right Tools */}
-        <div className="flex items-center gap-3 sm:gap-4">
+        <div className="flex items-center gap-2 sm:gap-4 shrink-0">
           {/* Theme Toggle */}
           <ThemeToggle />
 
           {/* Real-time Balance Metric Pill */}
           <div
             onClick={() => setActiveTab('deposits-withdrawals')}
-            className="flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-[#12142a] border border-[#262a50] hover:border-[#3d437e] cursor-pointer transition-all"
+            className="flex items-center gap-2 sm:gap-2.5 px-3 sm:px-3.5 py-1.5 rounded-full whitespace-nowrap bg-[#12142a] border border-[#262a50] hover:border-[#3d437e] cursor-pointer transition-all"
           >
-            <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <div className="hidden sm:block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <div className="text-right">
               <span className="text-[10px] text-[#71789c] block leading-none">Balance</span>
               <span className="text-xs sm:text-sm font-bold font-mono text-white leading-tight">
-                ${availableBalance.toFixed(2)} <span className="text-[10px] text-[#9581ec]">USDT</span>
+                ${availableBalance.toFixed(2)} <span className="hidden min-[400px]:inline text-[10px] text-[#9581ec]">USDT</span>
               </span>
             </div>
           </div>
 
+          {(user?.role === 'advertiser' || user?.role === 'admin') && (
+            <button
+              onClick={() => navigate('/advertiser')}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-950/50 hover:bg-sky-900/60 text-xs font-bold text-sky-300 border border-sky-700/50 cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" /> Advertiser
+            </button>
+          )}
           {user?.role === 'admin' && (
             <button
               onClick={() => navigate('/admin')}

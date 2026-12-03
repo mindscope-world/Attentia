@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { ArrowLeft, Film, LayoutDashboard, LogOut, Users, Wallet, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -6,6 +6,7 @@ import { AdminOverview } from './AdminOverview';
 import { AdminUsers } from './AdminUsers';
 import { AdminFunds } from './AdminFunds';
 import { AdminAds } from './AdminAds';
+import { adminApi } from '../../lib/adminApi';
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -26,6 +27,34 @@ export const AdminDashboard: React.FC<{ onLogout: () => void }> = ({ onLogout })
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 5000);
   }, []);
+
+  // Notify the admin when a participant taps "I've paid" on an M-Pesa deposit.
+  const [pendingMpesa, setPendingMpesa] = useState(0);
+  const lastPending = useRef<number | null>(null);
+  const isAdmin = user?.role === 'admin';
+  useEffect(() => {
+    if (!isAdmin) return;
+    let stop = false;
+    const poll = () =>
+      adminApi
+        .deposits()
+        .then((all) => {
+          if (stop) return;
+          const n = all.filter((x) => x.network === 'MPESA' && x.status === 'pending').length;
+          if (lastPending.current !== null && n > lastPending.current) {
+            notify(`${n - lastPending.current} new M-Pesa payment${n - lastPending.current > 1 ? 's' : ''} awaiting verification.`);
+          }
+          lastPending.current = n;
+          setPendingMpesa(n);
+        })
+        .catch(() => undefined);
+    void poll();
+    const t = setInterval(poll, 15000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [isAdmin, notify]);
 
   if (user?.role !== 'admin') return <Navigate to="/dashboard" replace />;
   if (!TABS.some((t) => t.id === tab)) return <Navigate to="/admin" replace />;
@@ -74,6 +103,11 @@ export const AdminDashboard: React.FC<{ onLogout: () => void }> = ({ onLogout })
               }`}
             >
               <Icon className="w-4 h-4" /> {label}
+              {id === 'funds' && pendingMpesa > 0 && (
+                <span className="min-w-5 h-5 px-1.5 rounded-full bg-amber-400 text-black text-[10px] font-extrabold flex items-center justify-center" aria-label={`${pendingMpesa} payments awaiting verification`}>
+                  {pendingMpesa}
+                </span>
+              )}
             </button>
           ))}
         </nav>

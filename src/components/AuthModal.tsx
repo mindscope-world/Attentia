@@ -51,13 +51,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }, 1000);
   };
 
-  // Development seed account (backend/app/seed.py). Hidden in production builds.
-  const handleDemoFill = () => {
-    setMode('login');
-    setEmail('demo');
-    setPassword('demo-password');
-  };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
       <div className="relative w-full max-w-md rounded-3xl bg-[#131427] border-2 border-[#2b2e54] shadow-2xl p-6 sm:p-8 overflow-hidden text-left">
@@ -234,17 +227,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
         </form>
 
-        {/* Demo Quick Button */}
-        <div className="mt-4 pt-4 border-t border-[#1c1e36] flex items-center justify-between">
-          {import.meta.env.DEV ? (
-            <button
-              type="button"
-              onClick={handleDemoFill}
-              className="text-[11px] text-[#9b80ff] hover:underline"
-            >
-              Fill Demo Credentials
-            </button>
-          ) : <span />}
+        <div className="mt-4 pt-4 border-t border-[#1c1e36] flex items-center justify-end">
           <span className="text-[11px] text-[#61688b]">256-bit TLS Encrypted</span>
         </div>
       </div>
