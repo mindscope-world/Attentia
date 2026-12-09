@@ -42,6 +42,7 @@ class UserOut(BaseModel):
     role: Role
     kyc_status: KycStatus
     two_factor_enabled: bool
+    sandbox_slot: str | None = None  # set while the test account is inside one of its package wallets
     created_at: datetime
 
 

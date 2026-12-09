@@ -8,6 +8,7 @@ from sqlalchemy import select
 from app.core.phone import normalise_phone
 from app.core.security import create_access_token, hash_password, verify_password
 from app.modules.users.deps import AdminUser, CurrentUser, DbSession
+from app.modules.users import sandbox
 from app.modules.users.models import User
 from app.modules.users.schemas import (
     AdminUserUpdateIn,
@@ -64,6 +65,10 @@ async def login(body: LoginIn, session: DbSession) -> TokenOut:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, "Your account has been suspended. Please contact support to have it reviewed."
         )
+    if sandbox.is_sandbox_root(user):
+        # The test account signs in to whichever package wallet it was last using.
+        user = await sandbox.current(session, user)
+        await session.commit()
     return _token_for(user)
 
 
@@ -159,3 +164,52 @@ async def admin_update_user(
         setattr(user, field, value)
     await session.commit()
     return user
+
+
+class SandboxSlotOut(BaseModel):
+    slot: str
+    name: str
+    balance: str
+    ads: int
+    active: bool
+
+
+class SandboxOut(BaseModel):
+    enabled: bool
+    slots: list[SandboxSlotOut] = []
+
+
+class SandboxSwitchIn(BaseModel):
+    slot: str
+
+
+@users_router.get("/me/sandbox", response_model=SandboxOut)
+async def my_sandbox(user: CurrentUser, session: DbSession) -> SandboxOut:
+    root = await sandbox.root_of(session, user)
+    if root is None:
+        return SandboxOut(enabled=False)
+    return SandboxOut(enabled=True, slots=[SandboxSlotOut(**s) for s in await sandbox.summary(session, root, user)])
+
+
+@users_router.post("/me/sandbox/switch", response_model=TokenOut)
+async def sandbox_switch(body: SandboxSwitchIn, user: CurrentUser, session: DbSession) -> TokenOut:
+    root = await sandbox.root_of(session, user)
+    if root is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the test account can switch packages")
+    try:
+        target = await sandbox.switch(session, root, body.slot)
+    except ValueError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e))
+    await session.commit()
+    return _token_for(target)
+
+
+@users_router.post("/me/sandbox/reset", response_model=TokenOut)
+async def sandbox_reset(user: CurrentUser, session: DbSession) -> TokenOut:
+    """Wipe the test account's balances, ads and packages and start over on the free trial."""
+    root = await sandbox.root_of(session, user)
+    if root is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the test account can be reset")
+    target = await sandbox.reset(session, root)
+    await session.commit()
+    return _token_for(target)

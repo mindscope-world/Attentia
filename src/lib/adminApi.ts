@@ -160,6 +160,21 @@ export interface PackageUpdate {
   is_active?: boolean;
 }
 
+export interface AdminEarnings {
+  reward_per_ad: string | null;
+  referral_commission_pct: string;
+}
+
+export interface AdminReferralBalance {
+  user_id: string;
+  username: string;
+  email: string;
+  balance: string;
+  medium: string | null;
+  destination: string | null;
+  kes_equivalent: string | null;
+}
+
 export interface WithdrawalRules {
   min_invites: number;
   min_depositors: number;
@@ -169,6 +184,10 @@ export interface WithdrawalRules {
 export const adminApi = {
   withdrawalRules: () => api.get<WithdrawalRules>('/payments/admin/withdrawal-rules'),
   setWithdrawalRules: (body: WithdrawalRules) => api.put<WithdrawalRules>('/payments/admin/withdrawal-rules', body),
+  earnings: () => api.get<AdminEarnings>('/payments/admin/earnings'),
+  setEarnings: (body: AdminEarnings) => api.put<AdminEarnings>('/payments/admin/earnings', body),
+  referralBalances: () => api.get<AdminReferralBalance[]>('/payments/admin/referral-balances'),
+  payReferral: (body: { user_id: string; amount: string; reference: string | null }) => api.post<AdminReferralBalance | null>('/payments/admin/referral-payouts', body),
   fees: () => api.get<ApiFees>('/payments/admin/fees'),
   setFees: (body: { deposit_fee_pct: string; withdrawal_fee_pct: string | null }) => api.put<ApiFees>('/payments/admin/fees', body),
   packages: () => api.get<ApiPackageFull[]>('/packages?include_inactive=true'),

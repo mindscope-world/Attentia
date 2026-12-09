@@ -67,6 +67,8 @@ interface DashboardContextType {
   availableBalance: number;
   todayEarned: number;
   pendingWithdrawal: number;
+  /** Commission earned from invites. Kept apart from the balance above and paid out by an admin. */
+  referralBalance: number;
   totalEarnedAllTime: number;
   completedToday: number;
   dailyTotalQuota: number;
@@ -217,7 +219,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const userProfile: UserProfile = useMemo(
     () => ({
-      name: user?.full_name || user?.username || '',
+      name: user?.full_name || user?.username?.split('~')[0] || '',
       email: user?.email ?? '',
       accountId: user ? user.id.slice(0, 8).toUpperCase() : '',
       tier: subscription?.package.code ?? 'none',
@@ -486,6 +488,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     availableBalance: num(balances?.available),
     todayEarned,
     pendingWithdrawal: num(balances?.pending_withdrawal),
+    referralBalance: num(balances?.referral),
     totalEarnedAllTime: num(balances?.total_earned),
     completedToday: feed?.completed_today ?? 0,
     dailyTotalQuota: feed?.daily_quota ?? 0,

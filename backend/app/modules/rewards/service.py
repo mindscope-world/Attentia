@@ -54,6 +54,17 @@ def calculate_reward(reward_rate: Decimal) -> Decimal:
     return q2(reward_rate * (Decimal(1) - settings.platform_fee_pct))
 
 
+def participant_reward(session: Session, campaign_rate: Decimal) -> Decimal:
+    """What a participant earns for one verified ad: the admin-set amount when there is one, else the campaign's
+    rate net of the platform fee."""
+    from app.modules.payments.models import AppSetting
+
+    row = session.get(AppSetting, "reward_per_ad")
+    if row is not None and row.value != "":
+        return q2(Decimal(row.value))
+    return calculate_reward(campaign_rate)
+
+
 def credit_reward(
     session: Session, *, user_id: uuid.UUID, interaction_id: uuid.UUID, amount: Decimal, description: str
 ) -> uuid.UUID:

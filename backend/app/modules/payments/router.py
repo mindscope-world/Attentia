@@ -9,7 +9,7 @@ import json
 import logging
 import re
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core import cache
 from app.core.config import settings
@@ -17,7 +17,10 @@ from app.modules.payments import paymento, service
 from app.modules.payments.chain import ADDRESS_PATTERNS, EXPLORERS
 from app.modules.payments.fx import get_rate
 from app.modules.payments.models import AppSetting, Deposit, DepositStatus, Network, Withdrawal, WithdrawalStatus
+from app.modules.rewards.models import EntryType, LedgerAccount, LedgerEntry
+from app.modules.rewards.service import post, q2
 from app.modules.users.deps import AdminUser, CurrentUser, DbSession
+from app.modules.users.models import User
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/payments", tags=["payments"])
@@ -394,6 +397,124 @@ async def set_withdrawal_rules(body: RulesModel, _: AdminUser, session: DbSessio
             row.value = value
     await session.commit()
     return body
+
+
+class EarningsModel(BaseModel):
+    reward_per_ad: Decimal | None = Field(default=None, gt=0, le=1000, description="USD per verified ad; empty = each campaign's own rate")
+    referral_commission_pct: Decimal = Field(ge=0, le=100, description="% of an invitee's package price credited to their referrer")
+
+
+async def _earnings(session) -> EarningsModel:
+    rows = {r.key: r.value for r in await session.scalars(select(AppSetting).where(AppSetting.key.in_([service.REWARD_PER_AD_KEY, service.REFERRAL_COMMISSION_KEY])))}
+    per_ad = rows.get(service.REWARD_PER_AD_KEY, "")
+    pct = rows.get(service.REFERRAL_COMMISSION_KEY, "")
+    return EarningsModel(
+        reward_per_ad=Decimal(per_ad) if per_ad != "" else None,
+        referral_commission_pct=(Decimal(pct) * 100).normalize() if pct != "" else Decimal(0),
+    )
+
+
+@router.get("/admin/earnings", response_model=EarningsModel)
+async def get_earnings(_: AdminUser, session: DbSession):
+    return await _earnings(session)
+
+
+@router.put("/admin/earnings", response_model=EarningsModel)
+async def set_earnings(body: EarningsModel, _: AdminUser, session: DbSession):
+    """What a participant earns per ad and the commission paid to referrers. Applies from now on."""
+    values = {
+        service.REWARD_PER_AD_KEY: None if body.reward_per_ad is None else str(body.reward_per_ad),
+        service.REFERRAL_COMMISSION_KEY: str(body.referral_commission_pct / 100),
+    }
+    for key, value in values.items():
+        row = await session.get(AppSetting, key)
+        if value is None:
+            if row is not None:
+                await session.delete(row)
+        elif row is None:
+            session.add(AppSetting(key=key, value=value))
+        else:
+            row.value = value
+    await session.commit()
+    return await _earnings(session)
+
+
+class ReferralBalanceOut(BaseModel):
+    user_id: uuid.UUID
+    username: str
+    email: str
+    balance: Decimal
+    medium: str | None  # how the user paid when they deposited: MPESA / CRYPTO / ERC-20
+    destination: str | None  # where to send it: their phone for M-Pesa, their wallet for crypto
+    kes_equivalent: Decimal | None
+
+
+class ReferralPayoutIn(BaseModel):
+    user_id: uuid.UUID
+    amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    reference: str | None = Field(default=None, max_length=100, description="M-Pesa code or transaction hash of the payment you sent")
+
+
+@router.get("/admin/referral-balances", response_model=list[ReferralBalanceOut])
+async def referral_balances(_: AdminUser, session: DbSession):
+    """Users holding a referral balance, with the payment medium they used on deposit so it can be paid back the same way."""
+    rows = (
+        await session.execute(
+            select(LedgerEntry.user_id, func.sum(LedgerEntry.amount))
+            .where(LedgerEntry.account == LedgerAccount.referral)
+            .group_by(LedgerEntry.user_id)
+            .having(func.sum(LedgerEntry.amount) > 0)
+        )
+    ).all()
+    rate = await asyncio.to_thread(get_rate) if rows else None
+    out = []
+    for uid, total in rows:
+        user = await session.get(User, uid)
+        last = await session.scalar(
+            select(Deposit).where(Deposit.user_id == uid, Deposit.status == DepositStatus.confirmed).order_by(Deposit.created_at.desc()).limit(1)
+        )
+        medium = last.network.value if last else None
+        destination = None
+        if medium == "MPESA":
+            destination = user.phone
+        elif medium is not None:
+            w = await session.scalar(
+                select(Withdrawal).where(Withdrawal.user_id == uid, Withdrawal.network != Network.mpesa).order_by(Withdrawal.created_at.desc()).limit(1)
+            )
+            destination = w.address if w else None
+        balance = q2(Decimal(total))
+        out.append(
+            ReferralBalanceOut(
+                user_id=uid, username=user.username.split("~")[0], email=user.email, balance=balance, medium=medium,
+                destination=destination,
+                kes_equivalent=(q2(balance * rate.kes_per_usd) if rate and medium == "MPESA" else None),
+            )
+        )
+    return sorted(out, key=lambda r: r.balance, reverse=True)
+
+
+@router.post("/admin/referral-payouts", response_model=ReferralBalanceOut | None)
+async def pay_referral_balance(body: ReferralPayoutIn, admin: AdminUser, session: DbSession):
+    """Record that you paid (part of) a user's referral balance to them yourself, by the medium they deposited with."""
+    def _post(s):
+        from app.modules.rewards.service import lock_user, sync_balances
+
+        lock_user(s, body.user_id)
+        have = sync_balances(s, body.user_id)[LedgerAccount.referral.value]
+        if body.amount > have:
+            raise HTTPException(status.HTTP_409_CONFLICT, f"Referral balance is only ${have}")
+        post(
+            s, user_id=body.user_id, entry_type=EntryType.referral_payout, reference_type="admin_payout",
+            reference_id=uuid.uuid4(), legs=[(LedgerAccount.referral, -body.amount)],
+            description=f"Referral balance paid out by admin{' · ' + body.reference if body.reference else ''}",
+        )
+        s.commit()
+
+    await session.run_sync(_post)
+    for r in await referral_balances(admin, session):
+        if r.user_id == body.user_id:
+            return r
+    return None
 
 
 @router.get("/withdrawals", response_model=list[WithdrawalOut])

@@ -6,7 +6,7 @@ import { useDashboard } from '../../context/DashboardContext';
 // Everything on this page comes from the server: who signed up with your code, their package,
 // tasks verified today and whether they have deposited. Nothing here is estimated or illustrative.
 export const NetworkTab: React.FC = () => {
-  const { referralCode, referralLink, setNotification } = useDashboard();
+  const { referralCode, referralLink, setNotification, referralBalance } = useDashboard();
 
   const [progress, setProgress] = useState<ApiReferrals | null>(null);
   const [loading, setLoading] = useState(true);
@@ -42,6 +42,18 @@ export const NetworkTab: React.FC = () => {
         <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight font-display">Invite friends</h1>
         <p className="text-xs sm:text-sm text-[#8a91b4] mt-1 max-w-2xl">
           Invite friends with your code. Inviting enough friends, and having some of them deposit, unlocks withdrawals.
+        </p>
+      </div>
+
+      {/* Referral balance: separate from the account balance and paid out by an admin */}
+      <div className="rounded-3xl bg-[#121326] border border-[#2b2e55] p-6 shadow-xl flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <span className="text-xs font-semibold text-[#8a91b4] block">Referral balance</span>
+          <span className="text-3xl font-extrabold font-mono text-sky-300">${referralBalance.toFixed(2)}</span>
+        </div>
+        <p className="text-xs text-[#8a91b4] max-w-md">
+          Commission earned when friends you invited activate a package. It is separate from your account balance, and is paid out to you by the Rewardly team using the
+          same payment method you deposited with (M-Pesa to your registered phone number, or crypto).
         </p>
       </div>
 

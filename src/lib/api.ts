@@ -84,6 +84,7 @@ export interface ApiUser {
   role: Role;
   kyc_status: 'none' | 'pending' | 'verified' | 'rejected';
   two_factor_enabled: boolean;
+  sandbox_slot?: string | null;
   created_at: string;
 }
 
@@ -197,6 +198,7 @@ export interface ApiBalances {
   total_earned: string;
   withdrawn: string;
   deposits: string;
+  referral: string;
   accounts: Record<string, string>;
 }
 
@@ -302,8 +304,6 @@ export const rewardsApi = {
 export const packagesApi = {
   list: () => api.get<ApiPackageFull[]>('/packages'),
   subscription: () => api.get<ApiSubscription | null>('/packages/subscription'),
-  instantAccess: () => api.get<{ enabled: boolean }>('/packages/instant-access'),
-  activatePackage: (packageId: string) => api.post<ApiSubscription>(`/packages/${packageId}/activate`, {}),
 };
 
 export interface ApiFees {
@@ -351,6 +351,17 @@ export const paymentsApi = {
 
 export const analyticsApi = {
   me: () => api.get<ApiParticipantAnalytics>('/analytics/me'),
+};
+
+export interface ApiSandbox {
+  enabled: boolean;
+  slots: { slot: string; name: string; balance: string; ads: number; active: boolean }[];
+}
+
+export const sandboxApi = {
+  get: () => api.get<ApiSandbox>('/users/me/sandbox'),
+  switchTo: (slot: string) => api.post<TokenResponse>('/users/me/sandbox/switch', { slot }),
+  reset: () => api.post<TokenResponse>('/users/me/sandbox/reset', {}),
 };
 
 export const referralsApi = {

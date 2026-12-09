@@ -26,6 +26,7 @@ import { ActivitiesTab } from './ActivitiesTab';
 import { NetworkTab } from './NetworkTab';
 import { SettingsTab } from './SettingsTab';
 import { ThemeToggle } from '../ThemeToggle';
+import { SandboxSwitcher } from './SandboxSwitcher';
 import { PhoneRequiredModal } from './PhoneRequiredModal';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router';
@@ -121,6 +122,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onBackToLandin
         {/* Center / Right Tools */}
         <div className="flex items-center gap-2 sm:gap-4 shrink-0">
           {/* Theme Toggle */}
+          <SandboxSwitcher />
           <ThemeToggle />
 
           {/* Real-time Balance Metric Pill */}

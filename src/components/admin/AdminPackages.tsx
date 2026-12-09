@@ -102,6 +102,32 @@ export const AdminPackages: React.FC<{ notify: (msg: string, error?: boolean) =>
       .catch((e) => notify(errMsg(e), true));
   }, [notify]);
 
+  const [earn, setEarn] = useState({ per_ad: '', commission: '0' });
+  const [savingEarn, setSavingEarn] = useState(false);
+  useEffect(() => {
+    adminApi
+      .earnings()
+      .then((e) => setEarn({ per_ad: e.reward_per_ad == null ? '' : String(Number(e.reward_per_ad)), commission: String(Number(e.referral_commission_pct)) }))
+      .catch((e) => notify(errMsg(e), true));
+  }, [notify]);
+  const saveEarn = async () => {
+    const perAd = earn.per_ad.trim() === '' ? null : Number(earn.per_ad);
+    const pct = Number(earn.commission);
+    if ((perAd !== null && !(perAd > 0 && perAd <= 1000)) || !(pct >= 0 && pct <= 100)) {
+      notify('Amount per ad must be above 0, and the commission between 0% and 100%.', true);
+      return;
+    }
+    setSavingEarn(true);
+    try {
+      await adminApi.setEarnings({ reward_per_ad: perAd === null ? null : String(perAd), referral_commission_pct: String(pct) });
+      notify('Earnings settings updated.');
+    } catch (e) {
+      notify(errMsg(e), true);
+    } finally {
+      setSavingEarn(false);
+    }
+  };
+
   const saveFees = async () => {
     const dep = Number(fees.deposit);
     const wd = fees.withdrawal.trim() === '' ? null : Number(fees.withdrawal);
@@ -122,6 +148,21 @@ export const AdminPackages: React.FC<{ notify: (msg: string, error?: boolean) =>
 
   return (
     <div className="space-y-4">
+      <Card title="Earnings (all users)">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          <Field label="Amount earned per ad (USD)">
+            <input className={inputCls} type="number" min="0" step="0.01" placeholder="Empty = each campaign's own rate" value={earn.per_ad} onChange={(e) => setEarn((x) => ({ ...x, per_ad: e.target.value }))} />
+          </Field>
+          <Field label="Referral commission per invite (%)">
+            <input className={inputCls} type="number" min="0" max="100" step="0.1" value={earn.commission} onChange={(e) => setEarn((x) => ({ ...x, commission: e.target.value }))} />
+          </Field>
+          <Btn variant="primary" disabled={savingEarn} onClick={saveEarn}>{savingEarn ? 'Saving…' : 'Save earnings'}</Btn>
+        </div>
+        <p className="text-[11px] text-[#71789c] mt-3">
+          Every verified ad credits the user this exact amount. The commission is the share of an invited friend's package price credited to the person who invited them, the moment that package is
+          paid for. It goes to a separate referral balance that you pay out from Funds, by the same method the friend used to deposit.
+        </p>
+      </Card>
       <Card title="Withdrawal requirements (all users)">
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
           <Field label="Friends invited">

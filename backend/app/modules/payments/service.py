@@ -47,6 +47,22 @@ def get_fee(session: Session, key: str) -> Decimal | None:
     return Decimal(row.value) if row is not None and row.value != "" else None
 
 
+# ---------------------------------------------------------------- earnings (admin-set)
+
+REWARD_PER_AD_KEY = "reward_per_ad"  # USD a participant earns per verified ad; unset = the campaign's own rate
+REFERRAL_COMMISSION_KEY = "referral_commission_pct"  # fraction of an invitee's package price paid to their referrer
+
+
+def get_reward_per_ad(session: Session) -> Decimal | None:
+    row = session.get(AppSetting, REWARD_PER_AD_KEY)
+    return Decimal(row.value) if row is not None and row.value != "" else None
+
+
+def get_commission(session: Session) -> Decimal:
+    row = session.get(AppSetting, REFERRAL_COMMISSION_KEY)
+    return Decimal(row.value) if row is not None and row.value != "" else Decimal(0)
+
+
 # ---------------------------------------------------------------- withdrawal requirements
 
 RULE_KEYS = {
@@ -316,6 +332,27 @@ def _finalise(session: Session, deposit: Deposit) -> None:
             description="Participation package activation",
         )
         activate_subscription(session, sub)
+        _pay_referral_commission(session, deposit, expected - fee)
+
+
+def _pay_referral_commission(session: Session, deposit: Deposit, base: Decimal) -> None:
+    """Credit the referrer's separate referral balance with the admin-set percentage of the package price."""
+    user = session.get(User, deposit.user_id)
+    pct = get_commission(session)
+    if user is None or user.referred_by_id is None or pct <= 0:
+        return
+    amount = q2(base * pct)
+    if amount <= 0:
+        return
+    post(
+        session,
+        user_id=user.referred_by_id,
+        entry_type=EntryType.referral_commission,
+        reference_type="deposit",
+        reference_id=deposit.id,
+        legs=[(LedgerAccount.referral, amount)],
+        description=f"Referral commission: {user.username[:2]}*** activated a package",
+    )
 
 
 def scan_pending(session: Session) -> int:

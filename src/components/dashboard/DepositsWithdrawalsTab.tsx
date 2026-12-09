@@ -17,7 +17,7 @@ import {
 import { useDashboard } from '../../context/DashboardContext';
 import { useAuth } from '../../context/AuthContext';
 import { useSearchParams } from 'react-router';
-import { ApiDeposit, ApiEligibility, ApiMpesaInfo, ApiNetwork, packagesApi, paymentsApi } from '../../lib/api';
+import { ApiDeposit, ApiEligibility, ApiMpesaInfo, ApiNetwork, paymentsApi } from '../../lib/api';
 import { checkErc20Address, toLocalPhone } from '../../lib/phone';
 
 export const DepositsWithdrawalsTab: React.FC = () => {
@@ -38,7 +38,6 @@ export const DepositsWithdrawalsTab: React.FC = () => {
     depositFeeRate,
     hasActivePackage,
     refresh,
-    setNotification,
   } = useDashboard();
 
   const [mpesa, setMpesa] = useState<ApiMpesaInfo | null>(null);
@@ -221,25 +220,6 @@ export const DepositsWithdrawalsTab: React.FC = () => {
       checkoutPopup.current = null;
     }
   }, [pendingDeposit]);
-
-  // Test accounts can take a package without paying (the server enforces who and never in production).
-  const [instantAccess, setInstantAccess] = useState(false);
-  useEffect(() => {
-    packagesApi.instantAccess().then((r) => setInstantAccess(r.enabled)).catch(() => setInstantAccess(false));
-  }, []);
-  const handleInstantActivate = async () => {
-    setDepositBusy(true);
-    setDepositError(null);
-    try {
-      await packagesApi.activatePackage(depositPackageId);
-      await refresh();
-      setNotification('Package activated. You can start earning now.');
-    } catch (e) {
-      setDepositError(e instanceof Error ? e.message : 'Could not activate the package.');
-    } finally {
-      setDepositBusy(false);
-    }
-  };
 
   const handleCreateDeposit = async () => {
     setDepositBusy(true);
@@ -832,16 +812,6 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                   </div>
                 </div>
 
-                {instantAccess && (
-                  <button
-                    type="button"
-                    onClick={handleInstantActivate}
-                    disabled={depositBusy || !depositPackageId}
-                    className="w-full py-3.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold tracking-wide transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                  >
-                    <span>Activate this package now (test account, no payment)</span>
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={handleCreateDeposit}
