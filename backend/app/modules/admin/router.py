@@ -30,6 +30,7 @@ class AdminUserOut(BaseModel):
     email: str
     username: str
     full_name: str | None
+    phone: str | None = None
     role: Role
     kyc_status: str
     is_active: bool
@@ -78,7 +79,7 @@ class AdminDepositOut(BaseModel):
     user_id: uuid.UUID
     network: Network
     asset: str
-    address: str  # M-Pesa: the ATT- reference the user was told to quote
+    address: str  # M-Pesa: the RWD- reference the user was told to quote
     expected_amount: Decimal
     received_amount: Decimal | None
     tx_hash: str | None

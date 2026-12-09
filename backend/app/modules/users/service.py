@@ -21,6 +21,7 @@ async def create_user(
     username: str | None = None,
     full_name: str | None = None,
     role: Role = Role.participant,
+    phone: str | None = None,
 ) -> User:
     email = email.strip().lower()
     base = (username or _derive_username(email)).strip().lower()
@@ -28,6 +29,9 @@ async def create_user(
     existing = await session.scalar(select(User).where(User.email == email))
     if existing:
         raise UserExistsError("An account with this email already exists")
+
+    if phone and await session.scalar(select(User.id).where(User.phone == phone)):
+        raise UserExistsError("An account with this phone number already exists")
 
     candidate = base
     if username is None:
@@ -45,6 +49,7 @@ async def create_user(
         password_hash=hash_password(password),
         full_name=full_name,
         role=role,
+        phone=phone,
     )
     session.add(user)
     await session.flush()

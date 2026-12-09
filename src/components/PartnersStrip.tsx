@@ -2,9 +2,8 @@ import React from 'react';
 
 export const PartnersStrip: React.FC = () => {
   const partners = [
-    { name: 'TRON TRC-20', label: 'USDT TRC20' },
     { name: 'ETHEREUM', label: 'ERC-20' },
-    { name: 'POLYGON', label: 'USDC Proof' },
+    { name: 'M-PESA', label: 'KES Payouts' },
     { name: 'CERTIK', label: 'Security Audit' },
     { name: 'CHAINLINK', label: 'Price Feeds' },
     { name: 'KUCOIN', label: 'Ecosystem' },

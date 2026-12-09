@@ -160,7 +160,7 @@ The admin dashboard lives at `/admin` (admins only, linked from the user dashboa
 
 ## 9. Deposits and Blockchain Integration (§8)
 
-- 🟢 Networks: TRC-20, ERC-20 and Polygon. (Confirm the exact assets in the UI: USDT TRC-20, USDT ERC-20, USDC Polygon.)
+- 🟢 Networks: Ethereum ERC-20 (USDT), M-Pesa (KES) and the Paymento crypto checkout (USDT).
 - 🟢 Unique deposit address per deposit (deterministic derivation; no private keys stored)
 - 🟢 Confirmation counting (12 by default, configurable) with pending, confirmed, underpaid and expired states
 - 🟢 Package activation when a deposit confirms

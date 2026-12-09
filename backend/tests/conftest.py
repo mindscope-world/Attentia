@@ -59,9 +59,22 @@ async def clean(schema):
     await engine.dispose()
 
 
+class _Client(AsyncClient):
+    """Registration needs a phone number; give test registrations a unique one unless they set it."""
+
+    _n = 0
+
+    async def post(self, url, *args, **kwargs):
+        body = kwargs.get("json")
+        if url == "/auth/register" and isinstance(body, dict) and "phone" not in body:
+            type(self)._n += 1
+            kwargs["json"] = {**body, "phone": f"07{10000000 + type(self)._n}"}
+        return await super().post(url, *args, **kwargs)
+
+
 @pytest.fixture
 async def client():
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test/api/v1") as c:
+    async with _Client(transport=ASGITransport(app=app), base_url="http://test/api/v1") as c:
         yield c
 
 
@@ -84,3 +97,24 @@ async def admin(client):
 @pytest.fixture
 async def advertiser(client):
     return await login(client, "advertiser", "advertiser-password")
+
+
+def make_withdrawable(username: str, ads: int = 3) -> None:
+    """Give a user the verified ads a withdrawal needs (the rule: watch ads with your package first)."""
+    import uuid as _uuid
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import select as _select
+
+    from app.modules.campaigns.models import Campaign
+    from app.modules.users.models import User
+    from app.modules.verification.models import Interaction, InteractionStatus
+
+    with SyncSessionLocal() as s:
+        uid = s.scalar(_select(User.id).where(User.username == username))
+        cid = s.scalar(_select(Campaign.id).limit(1))
+        now = datetime.now(UTC)
+        for i in range(ads):
+            s.add(Interaction(user_id=uid, campaign_id=cid, day=(now - timedelta(days=i + 1)).date(), status=InteractionStatus.verified,
+                              started_at=now, required_seconds=1, verified_at=now, events=[]))
+        s.commit()

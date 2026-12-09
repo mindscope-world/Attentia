@@ -1,3 +1,4 @@
+import { isKenyanPhone } from '../lib/phone';
 import React, { useState } from 'react';
 import { X, Sparkles, ShieldCheck, Check, ArrowRight, User, Mail, Lock, Key, AlertCircle } from 'lucide-react';
 import { PACKAGE_TIERS } from '../data/content';
@@ -23,6 +24,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [selectedTier, setSelectedTier] = useState<'starter' | 'growth' | 'pro'>(defaultTier);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState('');
   const [referralCode, setReferralCode] = useState('');
   const [agreeTerms, setAgreeTerms] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -34,8 +36,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    if (mode === 'register' && !isKenyanPhone(phone)) {
+      setErrorMessage('Enter a valid Kenyan mobile number, e.g. 0712 345 678.');
+      return;
+    }
     setIsSubmitting(true);
-    const result = mode === 'register' ? await register(email, password) : await login(email, password);
+    const result = mode === 'register' ? await register(email, password, phone) : await login(email, password);
     setIsSubmitting(false);
 
     if (!result.success) {
@@ -69,7 +75,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <Sparkles className="w-3.5 h-3.5 text-[#c7b3fe]" />
             </div>
           </div>
-          <span className="text-sm font-bold text-white tracking-tight">Attentia Access Gateway</span>
+          <span className="text-sm font-bold text-white tracking-tight">Rewardly Access Gateway</span>
         </div>
 
         <h3 className="text-2xl font-extrabold text-white tracking-tight font-display mb-1">
@@ -152,6 +158,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           </div>
 
+          {mode === 'register' && (
+            <div>
+              <label className="text-xs font-semibold text-[#8f96b9] block mb-1">Mobile number (M-Pesa):</label>
+              <input
+                type="tel"
+                required
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="e.g. 0712 345 678"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="w-full bg-[#0b0c16] border border-[#242747] rounded-xl py-2.5 px-3 text-white text-xs font-mono focus:border-[#7c5cfc] outline-none placeholder:text-[#4d5371]"
+              />
+              <span className="text-[10px] text-[#6a7194] block mt-1">Required. Used to pre-fill your deposits and as the only number M-Pesa withdrawals are paid to.</span>
+            </div>
+          )}
+
           <div>
             <label className="text-xs font-semibold text-[#8f96b9] block mb-1">
               Password:
@@ -178,7 +201,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </label>
               <input
                 type="text"
-                placeholder="e.g. ATTENTIA-7821"
+                placeholder="e.g. REWARDLY-7821"
                 value={referralCode}
                 onChange={(e) => setReferralCode(e.target.value)}
                 className="w-full bg-[#0b0c16] border border-[#242747] rounded-xl py-2 px-3 text-white text-xs font-mono focus:border-[#7c5cfc] outline-none placeholder:text-[#4d5371]"

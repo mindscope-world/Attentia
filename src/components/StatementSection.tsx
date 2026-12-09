@@ -14,7 +14,7 @@ export const StatementSection: React.FC<StatementSectionProps> = ({ onExplore })
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-8 mb-14">
           <div className="max-w-md">
             <h2 className="text-3xl sm:text-4xl md:text-5xl font-extrabold text-white tracking-tight leading-tight font-display mb-4">
-              What is Attentia?
+              What is Rewardly?
             </h2>
             <button
               onClick={onExplore}
@@ -27,7 +27,7 @@ export const StatementSection: React.FC<StatementSectionProps> = ({ onExplore })
 
           <div className="max-w-xl">
             <p className="text-lg sm:text-xl text-[#b8bdde] font-normal leading-relaxed">
-              Attentia is a transparent attention-rewards protocol that directly converts genuine user attention into stable digital rewards, funded by verified sponsor campaigns.
+              Rewardly is a transparent attention-rewards protocol that directly converts genuine user attention into stable digital rewards, funded by verified sponsor campaigns.
             </p>
           </div>
         </div>

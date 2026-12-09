@@ -3,6 +3,7 @@ import uuid
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
+from app.core.phone import normalise_phone
 from app.core.security import create_access_token, hash_password, verify_password
 from app.modules.users.deps import AdminUser, CurrentUser, DbSession
 from app.modules.users.models import User
@@ -37,6 +38,7 @@ async def register(body: RegisterIn, session: DbSession) -> TokenOut:
             password=body.password,
             username=body.username,
             full_name=body.full_name,
+            phone=body.phone,
         )
     except UserExistsError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e))
@@ -64,8 +66,19 @@ async def me(user: CurrentUser) -> User:
 
 @users_router.patch("/me", response_model=UserOut)
 async def update_me(body: UserUpdateIn, user: CurrentUser, session: DbSession) -> User:
-    for field, value in body.model_dump(exclude_unset=True).items():
-        setattr(user, field, value)
+    data = body.model_dump(exclude_unset=True)
+    if "phone" in data:
+        new = normalise_phone(data["phone"] or "")
+        if new is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Enter a valid Kenyan mobile number, e.g. 0712 345 678")
+        if new != user.phone:
+            if user.phone and not (body.current_password and verify_password(body.current_password, user.password_hash)):
+                raise HTTPException(status.HTTP_403_FORBIDDEN, "Enter your current password to change your phone number.")
+            if await session.scalar(select(User.id).where(User.phone == new, User.id != user.id)):
+                raise HTTPException(status.HTTP_409_CONFLICT, "That phone number is already used by another account.")
+            user.phone = new
+    if "full_name" in data:
+        user.full_name = data["full_name"]
     await session.commit()
     return user
 

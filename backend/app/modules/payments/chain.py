@@ -17,8 +17,6 @@ from typing import Protocol
 from app.core.config import settings
 from app.modules.payments.models import Deposit, Network
 
-B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
-
 
 class AddressProvider(Protocol):
     def address_for(self, network: Network, index: int) -> str: ...
@@ -42,17 +40,10 @@ class DevAddressProvider:
         digest = hmac.new(
             settings.address_derivation_secret.encode(), f"{network.value}:{index}".encode(), hashlib.sha256
         ).digest()
-        if network == Network.mpesa:
-            # Short payment reference the participant quotes as the M-Pesa account/note.
+        if network in (Network.mpesa, Network.crypto):
+            # Short payment reference (M-Pesa account/note; for the crypto rail just a unique deposit reference).
             ref = base64.b32encode(digest)[:6].decode()
-            return f"ATT-{ref}"
-        if network == Network.trc20:
-            n = int.from_bytes(digest, "big")
-            chars = []
-            while len(chars) < 33:
-                n, r = divmod(n, 58)
-                chars.append(B58[r])
-            return "T" + "".join(chars)
+            return f"RWD-{ref}"
         return "0x" + digest[:20].hex()
 
 
@@ -85,15 +76,13 @@ def normalise_mpesa_phone(raw: str) -> str:
 
 
 ADDRESS_PATTERNS = {
-    Network.trc20: r"^T[1-9A-HJ-NP-Za-km-z]{33}$",
     Network.erc20: r"^0x[0-9a-fA-F]{40}$",
-    Network.polygon: r"^0x[0-9a-fA-F]{40}$",
     Network.mpesa: r"^(?:\+?254|0)[71]\d{8}$",
+    Network.crypto: r"^$",  # deposit-only rail: never a withdrawal destination
 }
 
 EXPLORERS = {
-    Network.trc20: "https://tronscan.org/#/transaction/{}",
     Network.erc20: "https://etherscan.io/tx/{}",
-    Network.polygon: "https://polygonscan.com/tx/{}",
     Network.mpesa: None,
+    Network.crypto: None,
 }

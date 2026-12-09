@@ -15,6 +15,9 @@ x-backend-env: &backend-env
   ADDRESS_DERIVATION_SECRET: ${ADDRESS_DERIVATION_SECRET:-dev-address-secret}
   YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
   SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+  PAYMENTO_API_KEY: ${PAYMENTO_API_KEY:-}
+  PAYMENTO_SECRET_KEY: ${PAYMENTO_SECRET_KEY:-}
+  FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
   CORS_ORIGINS: '["http://localhost:3000","http://localhost:8080"]'
 
 x-backend: &backend

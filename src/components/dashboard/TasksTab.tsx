@@ -27,6 +27,7 @@ export const TasksTab: React.FC = () => {
     tasks, 
     completedToday, 
     dailyTotalQuota, 
+    isTrial,
     rewardPerTask, 
     startTask,
     sendPlaybackEvents,
@@ -218,7 +219,7 @@ export const TasksTab: React.FC = () => {
 
           <div className="bg-[#0c0d1b] border border-[#1f223f] rounded-2xl p-4 flex items-center gap-5 shrink-0">
             <div>
-              <span className="text-[11px] text-[#71789c] block">Today's Completed Quota</span>
+              <span className="text-[11px] text-[#71789c] block">{isTrial ? 'Trial ads watched' : "Today's Completed Quota"}</span>
               <span className="text-xl font-extrabold text-white font-mono">
                 {completedToday} / {dailyTotalQuota}
               </span>
@@ -237,7 +238,7 @@ export const TasksTab: React.FC = () => {
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="text-[#848ba8]">
-              {userProfile.tier.toUpperCase()} Package Quota ({dailyTotalQuota} Tasks Daily Maximum)
+              {isTrial ? `Free trial (${dailyTotalQuota} ads in total)` : `${userProfile.tier.toUpperCase()} Package Quota (${dailyTotalQuota} Tasks Daily Maximum)`}
             </span>
             <span className="font-mono text-[#a589ff] font-bold">{progressPercent}% Claimed</span>
           </div>
@@ -250,9 +251,23 @@ export const TasksTab: React.FC = () => {
         </div>
       </div>
 
-      {!hasActivePackage && !isLoading && (
+      {isTrial && !isLoading && (
+        <div className="rounded-2xl bg-emerald-950/30 border border-emerald-800/50 p-4 text-xs text-emerald-200 flex flex-wrap items-center justify-between gap-3">
+          <span>
+            <strong>Free trial:</strong> watch up to {dailyTotalQuota} ads ({remainingQuota} left) and earn rewards onto your balance. To withdraw, subscribe to a
+            package and watch more ads with it.
+          </span>
+          <button
+            onClick={() => setActiveTab('deposits-withdrawals')}
+            className="px-3 py-1.5 rounded-lg bg-emerald-900/50 hover:bg-emerald-800/60 border border-emerald-700/50 font-bold cursor-pointer"
+          >
+            Choose a package
+          </button>
+        </div>
+      )}
+      {!hasActivePackage && !isTrial && !isLoading && (
         <div className="rounded-2xl bg-amber-950/30 border border-amber-800/50 p-4 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-3">
-          <span>You need an active participation package to earn rewards from tasks.</span>
+          <span>Your free trial is over. Subscribe to a participation package to keep earning rewards from tasks.</span>
           <button
             onClick={() => setActiveTab('deposits-withdrawals')}
             className="px-3 py-1.5 rounded-lg bg-amber-900/50 hover:bg-amber-800/60 border border-amber-700/50 font-bold cursor-pointer"

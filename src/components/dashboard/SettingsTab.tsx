@@ -18,7 +18,9 @@ import {
 } from 'lucide-react';
 import { useDashboard } from '../../context/DashboardContext';
 import { useTheme } from '../../context/ThemeContext';
-import { profileApi } from '../../lib/api';
+import { ApiError, profileApi } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
+import { isKenyanPhone, toLocalPhone } from '../../lib/phone';
 
 export const SettingsTab: React.FC = () => {
   const { 
@@ -34,17 +36,35 @@ export const SettingsTab: React.FC = () => {
   const [email] = useState(userProfile.email);
 
   // Whitelist wallets
-  const [trc20Address, setTrc20Address] = useState(userProfile.walletWhitelist.trc20);
   const [erc20Address, setErc20Address] = useState(userProfile.walletWhitelist.erc20);
-  const [polygonAddress, setPolygonAddress] = useState(userProfile.walletWhitelist.polygon);
 
   // Profile and wallets load asynchronously; keep the forms in step once they arrive.
   useEffect(() => setDisplayName(userProfile.name), [userProfile.name]);
   useEffect(() => {
-    setTrc20Address(userProfile.walletWhitelist.trc20);
     setErc20Address(userProfile.walletWhitelist.erc20);
-    setPolygonAddress(userProfile.walletWhitelist.polygon);
   }, [userProfile.walletWhitelist]);
+
+  // Phone number (pre-fills payments; the only M-Pesa payout number). Changing it needs the password.
+  const { user: authUser, setUser: setAuthUser } = useAuth();
+  const [phone, setPhone] = useState(toLocalPhone(authUser?.phone));
+  const [phonePassword, setPhonePassword] = useState('');
+  const [phoneMsg, setPhoneMsg] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+  useEffect(() => setPhone(toLocalPhone(authUser?.phone)), [authUser?.phone]);
+  const handleSavePhone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPhoneMsg(null);
+    if (!isKenyanPhone(phone)) {
+      setPhoneMsg({ type: 'error', text: 'Enter a valid Kenyan mobile number, e.g. 0712 345 678.' });
+      return;
+    }
+    try {
+      setAuthUser(await profileApi.update({ phone, current_password: phonePassword || undefined }));
+      setPhonePassword('');
+      setPhoneMsg({ type: 'success', text: 'Phone number saved.' });
+    } catch (err) {
+      setPhoneMsg({ type: 'error', text: err instanceof ApiError ? err.message : 'Could not save the number.' });
+    }
+  };
 
   // Password change state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -60,9 +80,7 @@ export const SettingsTab: React.FC = () => {
   const handleSaveWallets = (e: React.FormEvent) => {
     e.preventDefault();
     updateWalletWhitelist({
-      trc20: trc20Address,
       erc20: erc20Address,
-      polygon: polygonAddress,
     });
   };
 
@@ -183,6 +201,40 @@ export const SettingsTab: React.FC = () => {
         </form>
       </div>
 
+      {/* Phone number */}
+      <form onSubmit={handleSavePhone} className="rounded-3xl bg-[#121326] border border-[#232646] p-6 sm:p-8 shadow-xl space-y-4">
+        <div>
+          <h2 className="text-base font-bold text-white tracking-tight">Phone number (M-Pesa)</h2>
+          <p className="text-xs text-[#787f9f]">Pre-fills your deposits. M-Pesa withdrawals are only paid to this number.</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <input
+            type="tel"
+            inputMode="tel"
+            required
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="e.g. 0712 345 678"
+            className="w-full bg-[#0b0c16] border border-[#232646] rounded-xl py-2 px-3 text-white text-xs font-mono focus:border-[#7c5cfc] outline-none"
+          />
+          {authUser?.phone && (
+            <input
+              type="password"
+              value={phonePassword}
+              onChange={(e) => setPhonePassword(e.target.value)}
+              placeholder="Current password (to change the number)"
+              className="w-full bg-[#0b0c16] border border-[#232646] rounded-xl py-2 px-3 text-white text-xs focus:border-[#7c5cfc] outline-none"
+            />
+          )}
+        </div>
+        {phoneMsg && <p className={`text-xs ${phoneMsg.type === 'error' ? 'text-rose-300' : 'text-emerald-300'}`}>{phoneMsg.text}</p>}
+        <div className="flex justify-end">
+          <button type="submit" className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#6b45f6] to-[#8f6dff] text-white text-xs font-bold cursor-pointer">
+            Save number
+          </button>
+        </div>
+      </form>
+
       {/* Section 2: Payout Wallets Whitelist */}
       <div className="rounded-3xl bg-[#121326] border border-[#232646] p-6 sm:p-8 shadow-xl">
         <div className="flex items-center justify-between pb-4 border-b border-[#1f223f] mb-6">
@@ -203,19 +255,6 @@ export const SettingsTab: React.FC = () => {
         <form onSubmit={handleSaveWallets} className="space-y-4">
           <div>
             <label className="text-xs font-semibold text-[#8a91b4] block mb-1">
-              USDT (TRON TRC-20) Destination Address:
-            </label>
-            <input
-              type="text"
-              value={trc20Address}
-              onChange={(e) => setTrc20Address(e.target.value)}
-              className="w-full bg-[#0b0c16] border border-[#242749] rounded-xl py-2 px-3 text-white text-xs font-mono focus:border-[#7c5cfc] outline-none"
-              placeholder="e.g. TPyM8c7h4aL89QhZk2u8vX5yNmW0eR1t3p"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-[#8a91b4] block mb-1">
               USDT (Ethereum ERC-20) Destination Address:
             </label>
             <input
@@ -224,19 +263,6 @@ export const SettingsTab: React.FC = () => {
               onChange={(e) => setErc20Address(e.target.value)}
               className="w-full bg-[#0b0c16] border border-[#242749] rounded-xl py-2 px-3 text-white text-xs font-mono focus:border-[#7c5cfc] outline-none"
               placeholder="e.g. 0x7A4b9e28D5b4C17983FcAf86c7104d4D8A92F4c8"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-[#8a91b4] block mb-1">
-              USDC (Polygon PoS) Destination Address:
-            </label>
-            <input
-              type="text"
-              value={polygonAddress}
-              onChange={(e) => setPolygonAddress(e.target.value)}
-              className="w-full bg-[#0b0c16] border border-[#242749] rounded-xl py-2 px-3 text-white text-xs font-mono focus:border-[#7c5cfc] outline-none"
-              placeholder="e.g. 0x3D88f219Cb0e14a7904EcB589d1b64c010A56E21"
             />
           </div>
 

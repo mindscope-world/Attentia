@@ -72,6 +72,7 @@ export const AdminFunds: React.FC<{ notify: (msg: string, error?: boolean) => vo
   }, [load]);
 
   const who = (id: string) => names[id] ?? id.slice(0, 8);
+  const phoneOf = (id: string) => (users[id]?.phone ? `+${users[id].phone}` : '');
   const openDetail = (kind: 'withdrawal' | 'deposit', id: string) => {
     setDetail({ kind, id });
     setAction(null);
@@ -81,10 +82,11 @@ export const AdminFunds: React.FC<{ notify: (msg: string, error?: boolean) => vo
     setDetail(null);
     setAction(null);
     setText('');
+    setCustomKes('');
   };
   const userLabel = (id: string) => {
     const u = users[id];
-    return u ? `${u.username} · ${u.email}` : id;
+    return u ? `${u.username} · ${u.email}${u.phone ? ` · +${u.phone}` : ''}` : id;
   };
   const selWithdrawal = detail?.kind === 'withdrawal' ? withdrawals.find((w) => w.id === detail.id) : undefined;
   const selDeposit = detail?.kind === 'deposit' ? deposits.find((d) => d.id === detail.id) : undefined;
@@ -118,14 +120,17 @@ export const AdminFunds: React.FC<{ notify: (msg: string, error?: boolean) => vo
       setBusy(false);
     }
   };
-  const confirmMpesa = (d: AdminDeposit) => {
-    const expected = rate ? String(Math.round(Number(d.expected_amount) * rate)) : '';
-    const got = window.prompt(
-      `Confirm M-Pesa payment${d.tx_hash ? ` ${d.tx_hash}` : ''}${d.payer_phone ? ` from +${d.payer_phone}` : ''}. KES amount actually received:`,
-      expected,
-    );
-    if (got && Number(got) > 0) void mpesaAction(() => adminApi.confirmMpesaDeposit(d.id, got), 'M-Pesa deposit confirmed.');
+  // One click: confirm the amount the participant was asked to send. If they sent a different
+  // amount, open the deposit and type the KES actually received instead.
+  const expectedKes = (d: AdminDeposit) => (rate ? String(Math.round(Number(d.expected_amount) * rate)) : '');
+  const confirmMpesa = (d: AdminDeposit, kesAmount: string = expectedKes(d)) => {
+    if (!(Number(kesAmount) > 0)) {
+      notify('The KES rate is unavailable; type the amount received in the deposit details.', true);
+      return;
+    }
+    void mpesaAction(() => adminApi.confirmMpesaDeposit(d.id, kesAmount), `Confirmed KES ${Number(kesAmount).toLocaleString()} from ${who(d.user_id)}.`);
   };
+  const [customKes, setCustomKes] = useState('');
   const rejectMpesa = (d: AdminDeposit) => {
     if (window.confirm(`Reject this M-Pesa payment${d.tx_hash ? ` (${d.tx_hash})` : ''}?`)) void mpesaAction(() => adminApi.rejectMpesaDeposit(d.id), 'Deposit rejected.');
   };
@@ -146,7 +151,7 @@ export const AdminFunds: React.FC<{ notify: (msg: string, error?: boolean) => vo
         }
       >
         <div className="grid sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
-          <Field label="Number participants send money to">
+          <Field label="Pochi La Biashara number participants pay">
             <input
               className={inputCls}
               inputMode="tel"
@@ -156,7 +161,7 @@ export const AdminFunds: React.FC<{ notify: (msg: string, error?: boolean) => vo
             />
           </Field>
           <Field label="Account name shown to them">
-            <input className={inputCls} placeholder="Attentia Ltd" value={numForm.name} onChange={(e) => setNumForm({ ...numForm, name: e.target.value })} />
+            <input className={inputCls} placeholder="Rewardly Ltd" value={numForm.name} onChange={(e) => setNumForm({ ...numForm, name: e.target.value })} />
           </Field>
           <Btn
             variant="primary"
@@ -186,7 +191,7 @@ export const AdminFunds: React.FC<{ notify: (msg: string, error?: boolean) => vo
           {withdrawals.map((w) => (
             <React.Fragment key={w.id}>
               <tr onClick={() => openDetail('withdrawal', w.id)} className="cursor-pointer hover:bg-[#151832]">
-                <td className="py-2.5 pr-4 font-semibold text-white">{who(w.user_id)}</td>
+                <td className="py-2.5 pr-4 font-semibold text-white">{who(w.user_id)}<span className="block font-mono font-normal text-[10px] text-[#71789c]">{phoneOf(w.user_id)}</span></td>
                 <td className="pr-4 font-mono">{fmtMoney(w.amount)}</td>
                 <td className="pr-4 font-mono">{withKes(w.net_amount, w.network)}</td>
                 <td className="pr-4 font-mono">
@@ -219,7 +224,7 @@ export const AdminFunds: React.FC<{ notify: (msg: string, error?: boolean) => vo
         <Table head={['User', 'Network', 'Expected', 'Received', 'Status', 'Created', '']} isEmpty={deposits.length === 0} empty="No deposits.">
           {deposits.map((d) => (
             <tr key={d.id} onClick={() => openDetail('deposit', d.id)} className="cursor-pointer hover:bg-[#151832]">
-              <td className="py-2.5 pr-4 font-semibold text-white">{who(d.user_id)}</td>
+              <td className="py-2.5 pr-4 font-semibold text-white">{who(d.user_id)}<span className="block font-mono font-normal text-[10px] text-[#71789c]">{phoneOf(d.user_id)}</span></td>
               <td className="pr-4">
                 {d.network} <span className="text-[#71789c]">{d.asset}</span>
               </td>
@@ -233,8 +238,8 @@ export const AdminFunds: React.FC<{ notify: (msg: string, error?: boolean) => vo
                 {d.network === 'MPESA' && d.status === 'pending' && (
                   <div className="flex gap-2 justify-end items-center" onClick={(e) => e.stopPropagation()}>
                     <span className="font-mono text-[#71789c]">{[d.tx_hash ?? 'no code', d.payer_phone ? `+${d.payer_phone}` : null].filter(Boolean).join(' · ')}</span>
-                    <Btn variant="primary" disabled={busy} onClick={() => confirmMpesa(d)}>
-                      Confirm
+                    <Btn variant="primary" disabled={busy || !rate} onClick={() => confirmMpesa(d)}>
+                      Confirm {rate ? `KES ${Number(expectedKes(d)).toLocaleString()}` : ''}
                     </Btn>
                     <Btn variant="danger" disabled={busy} onClick={() => rejectMpesa(d)}>
                       Reject
@@ -339,9 +344,16 @@ export const AdminFunds: React.FC<{ notify: (msg: string, error?: boolean) => vo
                 ]}
               >
                 {selDeposit.network === 'MPESA' && selDeposit.status === 'pending' && (
-                  <div className="pt-4 border-t border-[#202341] flex gap-2 justify-end">
-                    <Btn variant="danger" disabled={busy} onClick={() => rejectMpesa(selDeposit)}>Reject</Btn>
-                    <Btn variant="primary" disabled={busy} onClick={() => confirmMpesa(selDeposit)}>Confirm payment</Btn>
+                  <div className="pt-4 border-t border-[#202341] space-y-3">
+                    <Field label={`KES received (expected ${expectedKes(selDeposit) ? `KES ${Number(expectedKes(selDeposit)).toLocaleString()}` : 'unknown'})`}>
+                      <input className={inputCls} inputMode="numeric" placeholder={expectedKes(selDeposit)} value={customKes} onChange={(e) => setCustomKes(e.target.value)} />
+                    </Field>
+                    <div className="flex gap-2 justify-end">
+                      <Btn variant="danger" disabled={busy} onClick={() => rejectMpesa(selDeposit)}>Reject</Btn>
+                      <Btn variant="primary" disabled={busy} onClick={() => confirmMpesa(selDeposit, customKes || expectedKes(selDeposit))}>
+                        Confirm {customKes ? `KES ${Number(customKes).toLocaleString()}` : 'expected amount'}
+                      </Btn>
+                    </div>
                   </div>
                 )}
               </DetailBody>
@@ -377,7 +389,10 @@ const DetailBody: React.FC<{
       {rows.map(([label, value, mono]) => (
         <div key={label} className="flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-4 px-4 py-2.5">
           <dt className="sm:w-44 shrink-0 text-[10px] uppercase font-mono font-bold text-[#71789c]">{label}</dt>
-          <dd className={`text-xs text-white break-all select-all ${mono ? 'font-mono' : ''}`}>{value}</dd>
+          <dd className={`text-xs text-white break-all select-all flex-1 ${mono ? 'font-mono' : ''}`}>{value}</dd>
+          {mono && value && value !== '—' && (
+            <button type="button" onClick={() => void navigator.clipboard.writeText(value.replace(/^\+/, ''))} className="shrink-0 text-[10px] font-bold text-[#a488ff] hover:text-white cursor-pointer">Copy</button>
+          )}
         </div>
       ))}
     </dl>

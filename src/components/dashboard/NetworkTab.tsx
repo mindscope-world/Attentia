@@ -80,7 +80,7 @@ export const NetworkTab: React.FC = () => {
               Your Personal Invitation Credentials
             </span>
             <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-              Share Attentia & Earn Up To 14% Cumulative Commissions
+              Share Rewardly & Earn Up To 14% Cumulative Commissions
             </h2>
             <p className="text-xs text-[#8f96b9] leading-relaxed">
               Whenever your referrals complete their daily sponsor task quota, an automatic percentage reward credits directly to your available balance.
@@ -128,7 +128,7 @@ export const NetworkTab: React.FC = () => {
               </button>
 
               <a
-                href={`https://wa.me/?text=${encodeURIComponent(`Join me on Attentia and earn rewards by engaging with verified sponsor campaigns: ${referralLink}`)}`}
+                href={`https://wa.me/?text=${encodeURIComponent(`Join me on Rewardly and earn rewards by engaging with verified sponsor campaigns: ${referralLink}`)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="py-2 px-3 rounded-lg bg-[#132822] hover:bg-[#1a3830] text-xs text-emerald-400 border border-emerald-900/60 flex items-center gap-1.5 cursor-pointer"
@@ -138,7 +138,7 @@ export const NetworkTab: React.FC = () => {
               </a>
 
               <a
-                href={`https://t.me/share/url?url=${encodeURIComponent(referralLink)}&text=${encodeURIComponent('Join Attentia and turn your attention into crypto rewards.')}`}
+                href={`https://t.me/share/url?url=${encodeURIComponent(referralLink)}&text=${encodeURIComponent('Join Rewardly and turn your attention into crypto rewards.')}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="py-2 px-3 rounded-lg bg-[#122336] hover:bg-[#19324d] text-xs text-sky-400 border border-sky-900/60 flex items-center gap-1.5 cursor-pointer"

@@ -1,17 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
-import { ArrowLeft, Film, LayoutDashboard, LogOut, Users, Wallet, X } from 'lucide-react';
+import { ArrowLeft, Film, LayoutDashboard, LogOut, Package, Users, Wallet, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { AdminOverview } from './AdminOverview';
 import { AdminUsers } from './AdminUsers';
 import { AdminFunds } from './AdminFunds';
 import { AdminAds } from './AdminAds';
+import { AdminPackages } from './AdminPackages';
 import { adminApi } from '../../lib/adminApi';
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'users', label: 'Users', icon: Users },
   { id: 'funds', label: 'Funds', icon: Wallet },
+  { id: 'packages', label: 'Packages', icon: Package },
   { id: 'ads', label: 'Ads', icon: Film },
 ] as const;
 
@@ -36,13 +38,12 @@ export const AdminDashboard: React.FC<{ onLogout: () => void }> = ({ onLogout })
     if (!isAdmin) return;
     let stop = false;
     const poll = () =>
-      adminApi
-        .deposits()
-        .then((all) => {
+      Promise.all([adminApi.deposits(), adminApi.withdrawals('requested')])
+        .then(([all, wds]) => {
           if (stop) return;
-          const n = all.filter((x) => x.network === 'MPESA' && x.status === 'pending').length;
+          const n = all.filter((x) => x.network === 'MPESA' && x.status === 'pending').length + wds.length;
           if (lastPending.current !== null && n > lastPending.current) {
-            notify(`${n - lastPending.current} new M-Pesa payment${n - lastPending.current > 1 ? 's' : ''} awaiting verification.`);
+            notify(`${n - lastPending.current} request${n - lastPending.current > 1 ? 's' : ''} (M-Pesa deposits or withdrawals) awaiting review.`);
           }
           lastPending.current = n;
           setPendingMpesa(n);
@@ -78,7 +79,7 @@ export const AdminDashboard: React.FC<{ onLogout: () => void }> = ({ onLogout })
       <header className="sticky top-0 z-40 bg-[#0c0d1e]/90 backdrop-blur-md border-b border-[#1f223f] px-4 sm:px-8 py-3.5 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#6b45f6] to-[#a082ff] flex items-center justify-center text-white font-black">A</div>
-          <span className="font-extrabold text-white text-base tracking-tight">Attentia</span>
+          <span className="font-extrabold text-white text-base tracking-tight">Rewardly</span>
           <span className="text-[10px] uppercase font-mono font-bold text-amber-300 bg-amber-950/50 px-2 py-0.5 rounded border border-amber-700/50">Admin</span>
         </div>
         <div className="flex items-center gap-2">
@@ -104,7 +105,7 @@ export const AdminDashboard: React.FC<{ onLogout: () => void }> = ({ onLogout })
             >
               <Icon className="w-4 h-4" /> {label}
               {id === 'funds' && pendingMpesa > 0 && (
-                <span className="min-w-5 h-5 px-1.5 rounded-full bg-amber-400 text-black text-[10px] font-extrabold flex items-center justify-center" aria-label={`${pendingMpesa} payments awaiting verification`}>
+                <span className="min-w-5 h-5 px-1.5 rounded-full bg-amber-400 text-black text-[10px] font-extrabold flex items-center justify-center" aria-label={`${pendingMpesa} requests awaiting review`}>
                   {pendingMpesa}
                 </span>
               )}
@@ -115,6 +116,7 @@ export const AdminDashboard: React.FC<{ onLogout: () => void }> = ({ onLogout })
         {tab === 'overview' && <AdminOverview onNavigate={(t) => navigate(`/admin/${t}`)} />}
         {tab === 'users' && <AdminUsers currentUserId={user.id} notify={notify} />}
         {tab === 'funds' && <AdminFunds notify={notify} />}
+        {tab === 'packages' && <AdminPackages notify={notify} />}
         {tab === 'ads' && <AdminAds notify={notify} />}
       </div>
     </div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { 
   ArrowUpCircle, 
   ArrowDownCircle, 
@@ -16,7 +16,9 @@ import {
 } from 'lucide-react';
 import { useDashboard } from '../../context/DashboardContext';
 import { useAuth } from '../../context/AuthContext';
-import { ApiDeposit, ApiMpesaInfo, ApiNetwork, paymentsApi } from '../../lib/api';
+import { useSearchParams } from 'react-router';
+import { ApiDeposit, ApiEligibility, ApiMpesaInfo, ApiNetwork, paymentsApi } from '../../lib/api';
+import { checkErc20Address, toLocalPhone } from '../../lib/phone';
 
 export const DepositsWithdrawalsTab: React.FC = () => {
   const { 
@@ -29,9 +31,11 @@ export const DepositsWithdrawalsTab: React.FC = () => {
     pendingDeposit: openDeposit,
     createDeposit,
     simulateDeposit,
+    setActiveTab,
     canSimulateDeposits,
     minWithdrawal,
     withdrawalFeeRate: feeRate,
+    depositFeeRate,
     hasActivePackage,
     refresh,
   } = useDashboard();
@@ -45,7 +49,17 @@ export const DepositsWithdrawalsTab: React.FC = () => {
   const kesRate = mpesa ? Number(mpesa.kes_per_usd) : 0;
   const kes = (usd: number) => `KES ${Math.round(usd * kesRate).toLocaleString()}`;
 
-  const [subTab, setSubTab] = useState<'withdraw' | 'deposit' | 'ledger'>('withdraw');
+  // `?view=deposit` (e.g. from "Upgrade Tier") opens the Deposit / Upgrade page directly.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [subTab, setSubTab] = useState<'withdraw' | 'deposit' | 'ledger'>(
+    searchParams.get('view') === 'deposit' ? 'deposit' : 'withdraw',
+  );
+  useEffect(() => {
+    if (searchParams.get('view') === 'deposit') {
+      setSubTab('deposit');
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   // Withdrawal form state
   const [withdrawAmount, setWithdrawAmount] = useState<string>('');
@@ -62,18 +76,25 @@ export const DepositsWithdrawalsTab: React.FC = () => {
   const [depositBusy, setDepositBusy] = useState<boolean>(false);
   const [depositError, setDepositError] = useState<string | null>(null);
 
-  // Crypto rails are only offered to Pro members (withdrawals) or when the Pro package is
-  // selected (deposits). Everyone else defaults to M-Pesa, and the demo account is M-Pesa only.
+  // Crypto is offered to every package for deposits and withdrawals; the demo account is M-Pesa only.
   // The deposit the user just marked as paid stays on screen for this visit only; after a reload
   // they get the package/payment-method choice again.
   const [claimedDeposit, setClaimedDeposit] = useState<ApiDeposit | null>(null);
   const pendingDeposit = openDeposit ?? claimedDeposit;
 
   const { user } = useAuth();
+  const myPhone = toLocalPhone(user?.phone);
+
+  // Why withdrawals are (not) allowed right now, straight from the server's rules.
+  const [eligibility, setEligibility] = useState<ApiEligibility | null>(null);
+  const [confirmNetwork, setConfirmNetwork] = useState(false);
+  useEffect(() => {
+    paymentsApi.eligibility().then(setEligibility).catch(() => setEligibility(null));
+  }, [withdrawals.length, availableBalance, hasActivePackage]);
   const isDemoUser = user?.username === 'demo';
-  const cryptoWithdrawAllowed = !isDemoUser && userProfile.tier === 'pro';
+  const cryptoWithdrawAllowed = !isDemoUser; // USDT payouts are open to every package
   const selectedPackage = packages.find((p) => p.id === depositPackageId);
-  const cryptoDepositAllowed = !isDemoUser && selectedPackage?.code === 'pro';
+  const cryptoDepositAllowed = !isDemoUser; // USDT via the Paymento checkout, open to every package
 
   useEffect(() => {
     if (!cryptoWithdrawAllowed && withdrawNetwork !== 'MPESA') {
@@ -96,12 +117,12 @@ export const DepositsWithdrawalsTab: React.FC = () => {
   // The server confirms deposits in the background; keep the open deposit fresh.
   useEffect(() => {
     if (!pendingDeposit) return;
-    const t = setInterval(() => void refresh(), 15000);
+    const t = setInterval(() => void refresh(), pendingDeposit.network === 'CRYPTO' ? 5000 : 15000);
     return () => clearInterval(t);
-  }, [pendingDeposit?.id, refresh]);
+  }, [pendingDeposit?.id, pendingDeposit?.network, refresh]);
 
   const walletFor = (net: ApiNetwork) =>
-    net === 'MPESA' ? '' : net === 'TRC-20' ? userProfile.walletWhitelist.trc20 : net === 'ERC-20' ? userProfile.walletWhitelist.erc20 : userProfile.walletWhitelist.polygon;
+    net === 'ERC-20' ? userProfile.walletWhitelist.erc20 : '';
 
   const calculateFee = () => {
     const val = parseFloat(withdrawAmount) || 0;
@@ -114,6 +135,32 @@ export const DepositsWithdrawalsTab: React.FC = () => {
     return Math.max(0, val - fee).toFixed(2);
   };
 
+  const handleChangeMethod = async () => {
+    if (!pendingDeposit) return;
+    setDepositBusy(true);
+    setDepositError(null);
+    try {
+      await paymentsApi.cancelDeposit(pendingDeposit.id);
+      setClaimedDeposit(null);
+      await refresh();
+    } catch (e) {
+      setDepositError(e instanceof Error ? e.message : 'Could not cancel this payment.');
+    } finally {
+      setDepositBusy(false);
+    }
+  };
+
+  const changeMethodButton = (
+    <button
+      type="button"
+      onClick={handleChangeMethod}
+      disabled={depositBusy}
+      className="text-[11px] font-semibold text-[#a488ff] hover:text-white underline underline-offset-2 cursor-pointer disabled:opacity-50"
+    >
+      ← Change payment method
+    </button>
+  );
+
   const handleCopy = () => {
     if (!pendingDeposit) return;
     navigator.clipboard.writeText(pendingDeposit.address);
@@ -123,8 +170,21 @@ export const DepositsWithdrawalsTab: React.FC = () => {
 
   const handleNetworkChange = (net: ApiNetwork) => {
     setWithdrawNetwork(net);
-    setWithdrawAddress(walletFor(net));
+    setWithdrawAddress(net === 'MPESA' ? myPhone : walletFor(net));
+    setConfirmNetwork(false);
   };
+
+  // M-Pesa payouts always go to the registered number: keep the field filled with it.
+  useEffect(() => {
+    if (withdrawNetwork === 'MPESA' && myPhone) setWithdrawAddress(myPhone);
+  }, [withdrawNetwork, myPhone]);
+  // The M-Pesa payer number on a deposit defaults to the registered one.
+  useEffect(() => {
+    if (myPhone) setMpesaPhone((p) => p || myPhone);
+  }, [myPhone]);
+
+  const addressCheck = withdrawNetwork === 'ERC-20' ? checkErc20Address(withdrawAddress) : { ok: true as boolean, message: undefined as string | undefined };
+  const withdrawBlocked = !!eligibility && !eligibility.allowed;
 
   const handleSubmitWithdrawal = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,15 +193,45 @@ export const DepositsWithdrawalsTab: React.FC = () => {
     const res = await requestWithdrawal(parseFloat(withdrawAmount) || 0, withdrawNetwork, withdrawAddress);
     setSubmittingWithdrawal(false);
     setFeedbackMsg({ type: res.success ? 'success' : 'error', text: res.message });
-    if (res.success) setWithdrawAmount('');
+    if (res.success) {
+      setWithdrawAmount('');
+      setConfirmNetwork(false);
+    }
   };
+
+  // Paymento's page can't be framed, so it opens in a centred popup while this page stays put.
+  const checkoutPopup = useRef<Window | null>(null);
+  const openCheckoutPopup = (url?: string) => {
+    const w = 460, h = 760;
+    const left = Math.max(0, window.screenX + (window.outerWidth - w) / 2);
+    const top = Math.max(0, window.screenY + (window.outerHeight - h) / 2);
+    if (checkoutPopup.current && !checkoutPopup.current.closed) {
+      if (url) checkoutPopup.current.location.href = url;
+      checkoutPopup.current.focus();
+      return;
+    }
+    checkoutPopup.current = window.open(url ?? 'about:blank', 'attentia-crypto-checkout', `popup=yes,width=${w},height=${h},left=${left},top=${top}`);
+  };
+
+  // Close the popup once the deposit is no longer waiting (confirmed, cancelled or expired).
+  useEffect(() => {
+    if (!pendingDeposit && checkoutPopup.current) {
+      if (!checkoutPopup.current.closed) checkoutPopup.current.close();
+      checkoutPopup.current = null;
+    }
+  }, [pendingDeposit]);
 
   const handleCreateDeposit = async () => {
     setDepositBusy(true);
     setDepositError(null);
+    // Open synchronously (inside the click) or browsers block it; it is pointed at the checkout below.
+    if (depositNetwork === 'CRYPTO') openCheckoutPopup();
     try {
-      await createDeposit(depositPackageId, depositNetwork);
+      const d = await createDeposit(depositPackageId, depositNetwork);
+      if (depositNetwork === 'CRYPTO' && d.payment_url) openCheckoutPopup(d.payment_url);
     } catch (e) {
+      checkoutPopup.current?.close();
+      checkoutPopup.current = null;
       setDepositError(e instanceof Error ? e.message : 'Could not create a deposit address.');
     } finally {
       setDepositBusy(false);
@@ -234,6 +324,29 @@ export const DepositsWithdrawalsTab: React.FC = () => {
               </div>
             </div>
 
+            {withdrawBlocked && (
+              <div role="alert" className="p-4 rounded-2xl bg-amber-950/30 border border-amber-800/50 text-xs text-amber-200 space-y-1.5">
+                <strong className="block text-amber-300">You can't withdraw yet:</strong>
+                <ul className="list-disc pl-4 space-y-0.5">
+                  {eligibility!.reasons.map((r) => (
+                    <li key={r}>{r}</li>
+                  ))}
+                </ul>
+                <div className="flex gap-2 pt-1">
+                  {!hasActivePackage && (
+                    <button type="button" onClick={() => setSubTab('deposit')} className="px-3 py-1.5 rounded-lg bg-amber-900/50 border border-amber-700/50 font-bold cursor-pointer">
+                      Choose a package
+                    </button>
+                  )}
+                  {hasActivePackage && (
+                    <button type="button" onClick={() => setActiveTab('tasks')} className="px-3 py-1.5 rounded-lg bg-amber-900/50 border border-amber-700/50 font-bold cursor-pointer">
+                      Watch ads
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             <form onSubmit={handleSubmitWithdrawal} className="space-y-4">
               {/* Amount */}
               <div>
@@ -267,12 +380,10 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                 <label className="text-xs font-semibold text-[#8f96b9] block mb-1.5">
                   Select Payout Blockchain Network:
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {[
                     { id: 'MPESA', label: 'M-Pesa (KES)', sub: 'Admin approval' },
-                    { id: 'TRC-20', label: 'TRON (TRC-20)', sub: '~2 min dispatch' },
                     { id: 'ERC-20', label: 'Ethereum (ERC-20)', sub: '~10 min dispatch' },
-                    { id: 'POLYGON', label: 'Polygon PoS', sub: '~3 min dispatch' },
                   ].filter((net) => net.id === 'MPESA' || cryptoWithdrawAllowed).map((net) => (
                     <button
                       key={net.id}
@@ -306,17 +417,41 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                 <input
                   type="text"
                   required
+                  readOnly={withdrawNetwork === 'MPESA'}
                   value={withdrawAddress}
                   onChange={(e) => setWithdrawAddress(e.target.value)}
-                  className="w-full bg-[#0b0c16] border border-[#242747] rounded-xl py-2.5 px-3 text-white text-xs font-mono focus:border-[#7c5cfc] outline-none"
-                  placeholder={withdrawNetwork === 'MPESA' ? 'e.g. 0712 345 678' : 'Enter your payout address'}
+                  className={`w-full bg-[#0b0c16] border rounded-xl py-2.5 px-3 text-white text-xs font-mono outline-none ${
+                    withdrawNetwork === 'MPESA' ? 'border-[#242747] opacity-80' : addressCheck.message ? 'border-rose-700 focus:border-rose-500' : 'border-[#242747] focus:border-[#7c5cfc]'
+                  }`}
+                  placeholder={withdrawNetwork === 'MPESA' ? 'Add your phone number in Settings' : 'Enter your Ethereum (ERC-20) address, 0x…'}
                 />
+                {withdrawNetwork === 'MPESA' && (
+                  <p className="text-[11px] text-[#71789c] mt-1.5">Paid to the number registered on your account. Change it in Settings if needed.</p>
+                )}
+                {withdrawNetwork !== 'MPESA' && addressCheck.message && (
+                  <p role="alert" className="text-[11px] text-rose-300 mt-1.5 flex items-start gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" /> {addressCheck.message}
+                  </p>
+                )}
               </div>
+
+              {withdrawNetwork === 'ERC-20' && (
+                <div className="p-3.5 rounded-2xl bg-[#1a1727] border border-[#3f3120] space-y-2.5">
+                  <p className="text-xs text-[#b8a792] leading-relaxed">
+                    <strong className="text-amber-300">Network check:</strong> we send <strong>USDT on Ethereum (ERC-20) only</strong>. An address from another network
+                    (TRON/TRC-20, BNB/BEP-20, Polygon…) or an exchange deposit address that doesn't accept ERC-20 USDT means the funds are lost for good and cannot be recovered.
+                  </p>
+                  <label className="flex items-start gap-2 text-xs text-[#c8bba6] cursor-pointer">
+                    <input type="checkbox" checked={confirmNetwork} onChange={(e) => setConfirmNetwork(e.target.checked)} className="mt-0.5" />
+                    <span>I confirm this is my own Ethereum (ERC-20) address and it can receive USDT on Ethereum.</span>
+                  </label>
+                </div>
+              )}
 
               {/* Fee Breakdown Calculation */}
               <div className="p-4 rounded-2xl bg-[#0b0c16] border border-[#1e213d] text-xs space-y-2">
                 <div className="flex justify-between text-[#8288a7]">
-                  <span>{userProfile.tier === 'none' ? 'Platform' : userProfile.tier.toUpperCase()} Fee ({(feeRate * 100).toFixed(1)}%):</span>
+                  <span>Platform fee ({(feeRate * 100).toFixed(1)}%):</span>
                   <span className="font-mono text-white">${calculateFee()} {withdrawNetwork === 'MPESA' ? 'USD' : 'USDT'}</span>
                 </div>
                 <div className="flex justify-between text-[#8288a7]">
@@ -337,11 +472,9 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                 )}
               </div>
 
-              {(!hasActivePackage || availableBalance < minWithdrawal) && (
+              {hasActivePackage && availableBalance < minWithdrawal && (
                 <p className="text-[11px] text-amber-300">
-                  {!hasActivePackage
-                    ? 'You need an active participation package to withdraw.'
-                    : `You need at least $${minWithdrawal.toFixed(2)} available to withdraw.`}
+                  {availableBalance <= 0 ? 'Your available balance is $0.00, there is nothing to withdraw yet.' : `You need at least $${minWithdrawal.toFixed(2)} available to withdraw.`}
                 </p>
               )}
 
@@ -358,7 +491,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
 
               <button
                 type="submit"
-                disabled={submittingWithdrawal || !(parseFloat(withdrawAmount) > 0) || withdrawAddress.trim().length < 9}
+                disabled={submittingWithdrawal || withdrawBlocked || !(parseFloat(withdrawAmount) > 0) || withdrawAddress.trim().length < 9 || !addressCheck.ok || (withdrawNetwork === 'ERC-20' && !confirmNetwork)}
                 className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#6b45f6] to-[#8f6dff] hover:from-[#7651fc] hover:to-[#9f80ff] text-white text-xs font-bold tracking-wide transition-all shadow-md shadow-[#734eff]/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 <span>{submittingWithdrawal ? 'Submitting…' : withdrawNetwork === 'MPESA' ? 'Send withdrawal request to admin' : `Request Payout of $${calculateNet()} USDT`}</span>
@@ -428,7 +561,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                 <li className="flex items-start gap-2">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#7d5efc] mt-1.5 shrink-0" />
                   <span>
-                    <strong className="text-white">Network Match:</strong> Ensure destination exchange supports direct TRC20/ERC20 credits.
+                    <strong className="text-white">Network Match:</strong> Ensure destination exchange supports direct ERC-20 credits.
                   </span>
                 </li>
                 <li className="flex items-start gap-2">
@@ -463,8 +596,8 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                   Send exactly {kesRate ? kes(Number(pendingDeposit.expected_amount)) : `$${Number(pendingDeposit.expected_amount).toFixed(2)}`} via M-Pesa
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                  <div className="p-3 bg-[#141527] rounded-xl border border-[#242747]">
-                    <span className="text-[10px] text-[#71789c] block">Send money to</span>
+                  <div className="p-3 bg-[#0f2a1c] rounded-xl border border-emerald-500/60">
+                    <span className="text-sm font-extrabold text-emerald-400 block tracking-wide">Pochi La Biashara</span>
                     <span className="font-mono text-white text-sm select-all">{mpesa?.phone ?? '…'}</span>
                     <span className="text-[10px] text-[#8c94b7] block">{mpesa?.account_name}</span>
                   </div>
@@ -474,7 +607,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                   </div>
                 </div>
                 <ol className="text-[11px] text-[#8c94b7] list-decimal pl-4 space-y-0.5">
-                  <li>M-Pesa menu → Send Money → enter the number above.</li>
+                  <li>M-Pesa menu → Lipa na M-Pesa → <strong className="text-emerald-400">Pochi La Biashara</strong> → enter the number above.</li>
                   <li>Enter the exact KES amount shown.</li>
                   <li>Tap “I've paid”. An admin is notified and verifies the payment. Adding your number and the 10-character code from the SMS (optional) speeds this up.</li>
                 </ol>
@@ -532,6 +665,35 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                   </form>
                 )}
                 <p className="text-[11px] text-[#71789c]">Reference expires {new Date(pendingDeposit.expires_at).toLocaleString()}.</p>
+                {pendingDeposit.status === 'awaiting_payment' && changeMethodButton}
+              </div>
+            ) : pendingDeposit && pendingDeposit.network === 'CRYPTO' ? (
+              <div className="p-4 rounded-2xl bg-[#0b0c16] border border-[#212440] space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#888fae]">
+                    Pay ${Number(pendingDeposit.expected_amount).toFixed(2)} in USDT on the secure checkout
+                  </span>
+                  <span className="text-[10px] text-amber-300 font-mono flex items-center gap-1">
+                    <RefreshCw className="w-3 h-3 animate-spin" />
+                    {pendingDeposit.status === 'pending' ? 'Payment detected, confirming…' : 'Awaiting payment'}
+                  </span>
+                </div>
+                {pendingDeposit.payment_url ? (
+                  <button
+                    type="button"
+                    onClick={() => openCheckoutPopup(pendingDeposit.payment_url!)}
+                    className="w-full py-3 rounded-full bg-gradient-to-r from-[#6b45f6] to-[#8f6dff] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span>{checkoutPopup.current && !checkoutPopup.current.closed ? 'Bring checkout window to front' : 'Open crypto checkout'}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <p className="text-xs text-[#9ca3c7]">We've seen your payment. Your package activates automatically once the network confirms it.</p>
+                )}
+                <p className="text-[11px] text-[#71789c]">
+                  This page updates by itself once the payment is confirmed. The checkout link expires {new Date(pendingDeposit.expires_at).toLocaleString()}.
+                </p>
+                {pendingDeposit.status === 'awaiting_payment' && changeMethodButton}
               </div>
             ) : pendingDeposit ? (
               <div className="p-4 rounded-2xl bg-[#0b0c16] border border-[#212440] space-y-3">
@@ -619,11 +781,31 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                   </div>
                 </div>
 
+                {/* Price breakdown incl. platform fee */}
+                {selectedPackage && (
+                  <div className="p-3 rounded-xl bg-[#0e0f1e] border border-[#1f223d] text-xs space-y-1">
+                    <div className="flex justify-between text-[#8f96b9]">
+                      <span>{selectedPackage.name} package</span>
+                      <span className="font-mono text-white">${Number(selectedPackage.price).toFixed(2)}</span>
+                    </div>
+                    {depositFeeRate > 0 && (
+                      <div className="flex justify-between text-[#8f96b9]">
+                        <span>Platform fee ({(depositFeeRate * 100).toFixed(1)}%)</span>
+                        <span className="font-mono text-white">${(Number(selectedPackage.price) * depositFeeRate).toFixed(2)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between font-bold text-white pt-1 border-t border-[#1f223d]">
+                      <span>Total to pay</span>
+                      <span className="font-mono">${(Number(selectedPackage.price) * (1 + depositFeeRate)).toFixed(2)}</span>
+                    </div>
+                  </div>
+                )}
+
                 {/* Network Selector */}
                 <div>
                   <label className="text-xs font-semibold text-[#8f96b9] block mb-2">Select payment method:</label>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {([['MPESA', 'KES · Send to our number'], ['TRC-20', 'USDT · Lowest fees'], ['ERC-20', 'USDT · Ethereum'], ['POLYGON', 'USDC · Polygon']] as const).filter(([net]) => net === 'MPESA' || cryptoDepositAllowed).map(([net, sub]) => (
+                    {([['MPESA', 'KES · Send to our number'], ['CRYPTO', 'USDT · Pay on secure checkout']] as const).filter(([net]) => net === 'MPESA' || cryptoDepositAllowed).map(([net, sub]) => (
                       <button
                         key={net}
                         type="button"
@@ -634,7 +816,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                             : 'bg-[#0e0f1e] border-[#1f223d] text-[#71789c] hover:text-white'
                         }`}
                       >
-                        <span className="text-xs font-bold block">{net === 'MPESA' ? 'M-Pesa' : net}</span>
+                        <span className="text-xs font-bold block">{net === 'MPESA' ? 'M-Pesa' : 'Crypto (USDT)'}</span>
                         <span className="text-[10px] text-[#a488ff] block">{sub}</span>
                       </button>
                     ))}
@@ -647,7 +829,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                   disabled={depositBusy || !depositPackageId}
                   className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#6b45f6] to-[#8f6dff] hover:from-[#7651fc] hover:to-[#9f80ff] text-white text-xs font-bold tracking-wide transition-all shadow-md shadow-[#734eff]/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
-                  <span>{depositBusy ? 'Generating…' : depositNetwork === 'MPESA' ? 'Get M-Pesa payment details' : 'Generate my deposit address'}</span>
+                  <span>{depositBusy ? 'Generating…' : depositNetwork === 'MPESA' ? 'Get M-Pesa payment details' : 'Continue to crypto checkout'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </>
@@ -688,7 +870,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
             <div className="p-4 rounded-2xl bg-[#1a1727] border border-[#3f3120] flex items-start gap-3">
               <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <p className="text-xs text-[#b8a792] leading-relaxed">
-                <strong className="text-amber-300">Network Matching Notice:</strong> Transmitting USDT via Ethereum ERC-20 to a TRON address will result in permanent capital loss. Always check your sending network.
+                <strong className="text-amber-300">Network Matching Notice:</strong> On the crypto checkout, pay USDT on the exact network the checkout shows and make sure your wallet or exchange supports it. Sending on a different network (for example TRON/TRC-20 instead of Ethereum ERC-20) can mean permanent loss, and we can't recover it.
               </p>
             </div>
           </div>

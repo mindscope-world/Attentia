@@ -30,7 +30,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Attentia API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Rewardly API", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

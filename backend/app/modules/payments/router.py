@@ -2,24 +2,28 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 import asyncio
+import json
+import logging
 import re
 
 from sqlalchemy import select
 
 from app.core import cache
 from app.core.config import settings
-from app.modules.payments import service
+from app.modules.payments import paymento, service
 from app.modules.payments.chain import ADDRESS_PATTERNS, EXPLORERS
 from app.modules.payments.fx import get_rate
 from app.modules.payments.models import AppSetting, Deposit, DepositStatus, Network, Withdrawal, WithdrawalStatus
 from app.modules.users.deps import AdminUser, CurrentUser, DbSession
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/payments", tags=["payments"])
 
 MPESA_KEYS = ("mpesa_phone", "mpesa_account_name")
+FEE_KEYS = (service.DEPOSIT_FEE_KEY, service.WITHDRAWAL_FEE_KEY)
 
 
 class DepositIn(BaseModel):
@@ -40,6 +44,7 @@ class DepositOut(BaseModel):
     asset: str
     address: str
     expected_amount: Decimal
+    fee_amount: Decimal
     received_amount: Decimal | None
     tx_hash: str | None
     payer_phone: str | None
@@ -50,10 +55,20 @@ class DepositOut(BaseModel):
     confirmed_at: datetime | None
     created_at: datetime
 
+    payment_token: str | None = Field(default=None, exclude=True)
+
     @computed_field
     @property
     def explorer_url(self) -> str | None:
         return (EXPLORERS[self.network] or "").format(self.tx_hash) if self.tx_hash and EXPLORERS[self.network] else None
+
+    @computed_field
+    @property
+    def payment_url(self) -> str | None:
+        """Paymento hosted checkout for crypto deposits that are still payable."""
+        if self.network != Network.crypto or not self.payment_token or self.status != DepositStatus.awaiting_payment:
+            return None
+        return paymento.gateway_url(self.payment_token)
 
 
 class WithdrawalIn(BaseModel):
@@ -95,7 +110,7 @@ class MpesaInfoOut(BaseModel):
 
 class MpesaSettingsIn(BaseModel):
     phone: str = Field(min_length=9, max_length=20, description="Safaricom number deposits are sent to")
-    account_name: str = Field(min_length=2, max_length=80, description="Name shown to the sender, e.g. Attentia Ltd")
+    account_name: str = Field(min_length=2, max_length=80, description="Name shown to the sender, e.g. Rewardly Ltd")
 
 
 class MpesaCodeIn(BaseModel):
@@ -106,6 +121,16 @@ class MpesaCodeIn(BaseModel):
 
 class MpesaConfirmIn(BaseModel):
     amount_kes: Decimal = Field(gt=0)
+
+
+class FeesOut(BaseModel):
+    deposit_fee_pct: Decimal  # % added to a package price when depositing
+    withdrawal_fee_pct: Decimal | None  # % taken from withdrawals; null = each package's own fee applies
+
+
+class FeesIn(BaseModel):
+    deposit_fee_pct: Decimal = Field(ge=0, le=50)
+    withdrawal_fee_pct: Decimal | None = Field(default=None, ge=0, le=50)
 
 
 class ApproveIn(BaseModel):
@@ -136,9 +161,52 @@ async def _run(session, fn):
 
 @router.post("/deposits", response_model=DepositOut, status_code=status.HTTP_201_CREATED)
 async def create_deposit(body: DepositIn, user: CurrentUser, session: DbSession):
-    return await _run(
+    if body.network == Network.crypto and not settings.paymento_enabled:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Crypto payments are not available right now")
+    deposit = await _run(
         session, lambda s: service.create_deposit(s, user_id=user.id, package_id=body.package_id, network=body.network)
     )
+    if body.network == Network.crypto:
+        try:
+            deposit.payment_token = await paymento.create_payment(deposit)
+        except service.PaymentError as e:
+            await session.run_sync(lambda s: service.fail_deposit(s, deposit))
+            await session.commit()
+            _raise(e)
+        await session.commit()
+    return deposit
+
+
+@router.post("/paymento/webhook", include_in_schema=False)
+async def paymento_webhook(request: Request, session: DbSession):
+    """Paymento IPN. Signed with HMAC-SHA256 over the raw body; answer 2xx only once handled."""
+    raw = await request.body()
+    if not paymento.valid_signature(raw, request.headers.get("X-HMAC-SHA256-Signature")):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Bad signature")
+    try:
+        payload = json.loads(raw)
+        token, order_status = str(payload["Token"]), int(payload["OrderStatus"])
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Malformed payload")
+
+    d = await session.scalar(select(Deposit).where(Deposit.payment_token == token).with_for_update())
+    if d is None or d.network != Network.crypto:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown payment")
+    if d.status not in (DepositStatus.awaiting_payment, DepositStatus.pending):
+        return {"ok": True}  # already settled / expired: nothing to do
+
+    if order_status == paymento.PAID:
+        body = await paymento.verify(token)  # the only place Verify is called
+        settlement = body.get("settlement") or {}
+        if body.get("orderStatus") != paymento.APPROVE or body.get("orderId") != str(d.id):
+            log.error("Paymento verify mismatch for deposit %s: %s", d.id, body.get("orderStatus"))
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Verification failed")
+        ratio = paymento.received_ratio(settlement)
+        tx = paymento.tx_hash(settlement, f"paymento:{payload.get('PaymentId', d.id)}")
+        await _run(session, lambda s: service.confirm_paymento_deposit(s, s.merge(d), received_ratio=ratio, tx_hash=tx))
+    elif order_status in (paymento.PARTIAL_PAID, paymento.WAITING_TO_CONFIRM):
+        await _run(session, lambda s: service.mark_paymento_seen(s, s.merge(d)))
+    return {"ok": True}
 
 
 async def _mpesa_info(session) -> MpesaInfoOut:
@@ -180,6 +248,46 @@ async def set_mpesa_settings(body: MpesaSettingsIn, _: AdminUser, session: DbSes
     return await _mpesa_info(session)
 
 
+async def _fees(session) -> FeesOut:
+    rows = {r.key: r.value for r in await session.scalars(select(AppSetting).where(AppSetting.key.in_(FEE_KEYS)))}
+
+    def pct(key):
+        return (Decimal(rows[key]) * 100).normalize() if rows.get(key, "") != "" else None
+
+    return FeesOut(deposit_fee_pct=pct(service.DEPOSIT_FEE_KEY) or Decimal(0), withdrawal_fee_pct=pct(service.WITHDRAWAL_FEE_KEY))
+
+
+@router.get("/fees", response_model=FeesOut)
+async def platform_fees(_: CurrentUser, session: DbSession):
+    """Platform fees participants are charged (shown before they deposit or withdraw)."""
+    return await _fees(session)
+
+
+@router.get("/admin/fees", response_model=FeesOut)
+async def get_platform_fees(_: AdminUser, session: DbSession):
+    return await _fees(session)
+
+
+@router.put("/admin/fees", response_model=FeesOut)
+async def set_platform_fees(body: FeesIn, _: AdminUser, session: DbSession):
+    """Set the platform fee on deposits and withdrawals. They apply to deposits/withdrawals created from now on."""
+    values = {
+        service.DEPOSIT_FEE_KEY: str(body.deposit_fee_pct / 100),
+        service.WITHDRAWAL_FEE_KEY: None if body.withdrawal_fee_pct is None else str(body.withdrawal_fee_pct / 100),
+    }
+    for key, value in values.items():
+        row = await session.get(AppSetting, key)
+        if value is None:
+            if row is not None:
+                await session.delete(row)
+        elif row is None:
+            session.add(AppSetting(key=key, value=value))
+        else:
+            row.value = value
+    await session.commit()
+    return await _fees(session)
+
+
 @router.get("/deposits", response_model=list[DepositOut])
 async def my_deposits(user: CurrentUser, session: DbSession):
     return list(
@@ -204,6 +312,16 @@ async def submit_mpesa_code(deposit_id: uuid.UUID, body: MpesaCodeIn, user: Curr
     return await _run(session, lambda s: service.submit_mpesa_code(s, d, body.code, body.phone))
 
 
+@router.post("/deposits/{deposit_id}/cancel", response_model=DepositOut)
+async def cancel_deposit(deposit_id: uuid.UUID, user: CurrentUser, session: DbSession):
+    """Abandon an unpaid deposit, e.g. to pick another payment method. Once a payment has been
+    reported or detected it is with us / the gateway and can no longer be cancelled."""
+    d = await session.get(Deposit, deposit_id, with_for_update=True)
+    if d is None or d.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Deposit not found")
+    return await _run(session, lambda s: service.cancel_unpaid_deposit(s, d))
+
+
 @router.post("/deposits/{deposit_id}/simulate", response_model=DepositOut)
 async def simulate_deposit(deposit_id: uuid.UUID, body: SimulateIn, user: CurrentUser, session: DbSession):
     """Development only: pretend a transfer to the deposit address was broadcast."""
@@ -226,6 +344,19 @@ async def request_withdrawal(body: WithdrawalIn, user: CurrentUser, session: DbS
             s, user=s.merge(user), amount=body.amount, network=body.network, address=body.address
         ),
     )
+
+
+class EligibilityOut(BaseModel):
+    allowed: bool
+    reasons: list[str]
+    ads_required: int
+
+
+@router.get("/withdrawal-eligibility", response_model=EligibilityOut)
+async def withdrawal_eligibility(user: CurrentUser, session: DbSession):
+    """Why this user can or cannot withdraw right now (shown on the withdraw page)."""
+    reasons = await session.run_sync(lambda s: service.withdrawal_blockers(s, s.merge(user)))
+    return EligibilityOut(allowed=not reasons, reasons=reasons, ads_required=settings.withdraw_min_ads)
 
 
 @router.get("/withdrawals", response_model=list[WithdrawalOut])

@@ -23,13 +23,13 @@ export const Footer: React.FC<FooterProps> = ({ onScrollTo, onOpenLegal }) => {
                   <Sparkles className="w-3.5 h-3.5 text-[#c7b3fe]" />
                 </div>
               </div>
-              <span className="text-lg font-bold text-white tracking-tight">Attentia</span>
+              <span className="text-lg font-bold text-white tracking-tight">Rewardly</span>
             </div>
             <p className="text-xs text-[#737a9b] leading-relaxed max-w-sm">
               An attention-driven marketing protocol connecting verified participants with leading sponsor brands through structured qualitative interaction rewards.
             </p>
             <div className="text-[11px] text-[#555a79]">
-              Decentralized settlement supported across TRON (TRC-20), Ethereum (ERC-20), and Polygon PoS.
+              Decentralized settlement supported on Ethereum (ERC-20), with M-Pesa payouts in KES.
             </div>
           </div>
 
@@ -114,7 +114,7 @@ export const Footer: React.FC<FooterProps> = ({ onScrollTo, onOpenLegal }) => {
               </li>
               <li>
                 <button
-                  onClick={() => onOpenLegal('Terms of Service', 'Terms & Conditions: Participation packages represent access quotas to verified sponsored tasks. All rewards require active, verified user engagement and submission of compliant feedback. Attentia makes no representations or warranties regarding guaranteed returns, fixed investment yields, or capital multiplication.')}
+                  onClick={() => onOpenLegal('Terms of Service', 'Terms & Conditions: Participation packages represent access quotas to verified sponsored tasks. All rewards require active, verified user engagement and submission of compliant feedback. Rewardly makes no representations or warranties regarding guaranteed returns, fixed investment yields, or capital multiplication.')}
                   className="hover:text-white transition-colors"
                 >
                   Terms & Conditions
@@ -122,7 +122,7 @@ export const Footer: React.FC<FooterProps> = ({ onScrollTo, onOpenLegal }) => {
               </li>
               <li>
                 <button
-                  onClick={() => onOpenLegal('Privacy Policy', 'Privacy Policy: Attentia protects user confidentiality. We do not sell personally identifiable data to advertisers. Feedback provided on sponsored creatives is aggregated and anonymized to protect participant privacy.')}
+                  onClick={() => onOpenLegal('Privacy Policy', 'Privacy Policy: Rewardly protects user confidentiality. We do not sell personally identifiable data to advertisers. Feedback provided on sponsored creatives is aggregated and anonymized to protect participant privacy.')}
                   className="hover:text-white transition-colors"
                 >
                   Privacy Policy
@@ -156,10 +156,10 @@ export const Footer: React.FC<FooterProps> = ({ onScrollTo, onOpenLegal }) => {
         {/* Legal & Anti-Fraud Disclaimer */}
         <div className="pt-8 space-y-4 text-[11px] text-[#555a79] leading-relaxed">
           <p>
-            <strong className="text-[#848ba8]">Regulatory Disclosure:</strong> Attentia is an attention-rewards technology service. Participation packages involve access to daily marketing evaluation quotas. Rewards are strictly non-guaranteed and are determined exclusively by active, completed sponsor campaign evaluations. This platform does not provide securities trading, investment advice, lending yields, or guaranteed financial returns.
+            <strong className="text-[#848ba8]">Regulatory Disclosure:</strong> Rewardly is an attention-rewards technology service. Participation packages involve access to daily marketing evaluation quotas. Rewards are strictly non-guaranteed and are determined exclusively by active, completed sponsor campaign evaluations. This platform does not provide securities trading, investment advice, lending yields, or guaranteed financial returns.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-between gap-2 pt-2 border-t border-[#121324]">
-            <p>© {new Date().getFullYear()} Attentia Protocol. All rights reserved.</p>
+            <p>© {new Date().getFullYear()} Rewardly Protocol. All rights reserved.</p>
             <p className="font-mono text-[10px]">Version 2.4.0 (Production Release)</p>
           </div>
         </div>

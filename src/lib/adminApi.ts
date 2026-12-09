@@ -1,10 +1,11 @@
-import { api, ApiAsset, ApiMpesaInfo, Role } from './api';
+import { api, ApiAsset, ApiFees, ApiMpesaInfo, ApiPackageFull, Role } from './api';
 
 export interface AdminUser {
   id: string;
   email: string;
   username: string;
   full_name: string | null;
+  phone: string | null;
   role: Role;
   kyc_status: 'none' | 'pending' | 'verified' | 'rejected';
   is_active: boolean;
@@ -151,7 +152,19 @@ const qs = (params: Record<string, string | boolean | undefined>) => {
   return s ? `?${s}` : '';
 };
 
+export interface PackageUpdate {
+  price?: string;
+  daily_quota?: number;
+  min_withdrawal?: string;
+  withdrawal_fee_pct?: string;
+  is_active?: boolean;
+}
+
 export const adminApi = {
+  fees: () => api.get<ApiFees>('/payments/admin/fees'),
+  setFees: (body: { deposit_fee_pct: string; withdrawal_fee_pct: string | null }) => api.put<ApiFees>('/payments/admin/fees', body),
+  packages: () => api.get<ApiPackageFull[]>('/packages?include_inactive=true'),
+  updatePackage: (id: string, body: PackageUpdate) => api.patch<ApiPackageFull>(`/packages/${id}`, body),
   stats: () => api.get<AdminStats>('/analytics/admin'),
 
   users: (f: { q?: string; role?: string; banned?: boolean } = {}) =>

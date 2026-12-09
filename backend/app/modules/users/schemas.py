@@ -1,7 +1,9 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+from app.core.phone import normalise_phone
 
 from app.modules.users.models import KycStatus, Role
 
@@ -11,6 +13,15 @@ class RegisterIn(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     username: str | None = Field(default=None, min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9_.-]+$")
     full_name: str | None = Field(default=None, max_length=200)
+    phone: str = Field(description="Kenyan mobile number, e.g. 0712 345 678")
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v: str) -> str:
+        n = normalise_phone(v)
+        if n is None:
+            raise ValueError("Enter a valid Kenyan mobile number, e.g. 0712 345 678")
+        return n
 
 
 class LoginIn(BaseModel):
@@ -25,6 +36,7 @@ class UserOut(BaseModel):
     email: str
     username: str
     full_name: str | None
+    phone: str | None = None
     role: Role
     kyc_status: KycStatus
     two_factor_enabled: bool
@@ -39,6 +51,9 @@ class TokenOut(BaseModel):
 
 class UserUpdateIn(BaseModel):
     full_name: str | None = Field(default=None, max_length=200)
+    phone: str | None = Field(default=None, max_length=20)
+    # Required only to CHANGE an existing phone number (it is the payout number).
+    current_password: str | None = None
 
 
 class ChangePasswordIn(BaseModel):

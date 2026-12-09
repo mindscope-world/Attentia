@@ -81,7 +81,7 @@ export const AdminUsers: React.FC<Props> = ({ currentUserId, notify }) => {
             <tr key={u.id} className="hover:bg-[#13152b]">
               <td className="py-2.5 pr-4">
                 <div className="font-semibold text-white">{u.username}</div>
-                <div className="text-[#71789c]">{u.email}</div>
+                <div className="text-[#71789c]">{u.email}{u.phone ? ` · +${u.phone}` : ' · no phone'}</div>
               </td>
               <td className="pr-4">
                 <Badge tone={u.role === 'admin' ? 'violet' : 'gray'}>{u.role}</Badge>
