@@ -15,6 +15,7 @@ import {
   ApiFeed,
   ApiInteraction,
   ApiLedgerEntry,
+  ApiFees,
   ApiNetwork,
   ApiPackageFull,
   ApiParticipantAnalytics,
@@ -54,9 +55,7 @@ export interface SubmitResult {
 }
 
 interface WalletWhitelist {
-  trc20: string;
   erc20: string;
-  polygon: string;
 }
 
 interface DashboardContextType {
@@ -74,12 +73,16 @@ interface DashboardContextType {
   totalEarnedAllTime: number;
   completedToday: number;
   dailyTotalQuota: number;
+  /** Free trial in progress (no package yet): a few ads to try, earnings land on the balance. */
+  isTrial: boolean;
   /** Average reward per task across the current feed. */
   rewardPerTask: number;
   hasActivePackage: boolean;
   /** Withdrawal terms of the active package (0 when there is none). */
   minWithdrawal: number;
   withdrawalFeeRate: number;
+  /** Platform deposit fee as a fraction of the package price (0.02 = 2%). */
+  depositFeeRate: number;
   dailyTrend: { day: string; tasks: number; rewards: number }[];
 
   tasks: DashboardTask[];
@@ -132,7 +135,7 @@ const kycLabel = (status: string) =>
   ({ verified: 'Verified', pending: 'Verification pending', rejected: 'Verification rejected', none: 'Not verified' })[status] ?? status;
 
 const whitelistKey = (userId: string) => `attentia_wallets_${userId}`;
-const EMPTY_WHITELIST: WalletWhitelist = { trc20: '', erc20: '', polygon: '' };
+const EMPTY_WHITELIST: WalletWhitelist = { erc20: '' };
 
 const loadWhitelist = (userId: string): WalletWhitelist => {
   try {
@@ -159,6 +162,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [apiDeposits, setApiDeposits] = useState<ApiDeposit[]>([]);
   const [apiWithdrawals, setApiWithdrawals] = useState<ApiWithdrawal[]>([]);
   const [packages, setPackages] = useState<ApiPackageFull[]>([]);
+  const [fees, setFees] = useState<ApiFees | null>(null);
   const [subscription, setSubscription] = useState<ApiSubscription | null>(null);
   const [analytics, setAnalytics] = useState<ApiParticipantAnalytics | null>(null);
   const [canSimulateDeposits, setCanSimulate] = useState(false);
@@ -184,6 +188,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       paymentsApi.deposits().then(setApiDeposits),
       paymentsApi.withdrawals().then(setApiWithdrawals),
       packagesApi.list().then(setPackages),
+      paymentsApi.fees().then(setFees),
       packagesApi.subscription().then(setSubscription),
       analyticsApi.me().then(setAnalytics),
     ]);
@@ -489,10 +494,12 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     totalEarnedAllTime: num(balances?.total_earned),
     completedToday: feed?.completed_today ?? 0,
     dailyTotalQuota: feed?.daily_quota ?? 0,
+    isTrial: !!feed?.trial,
     rewardPerTask,
     hasActivePackage: !!subscription,
     minWithdrawal: num(subscription?.package.min_withdrawal),
-    withdrawalFeeRate: num(subscription?.package.withdrawal_fee_pct),
+    withdrawalFeeRate: fees?.withdrawal_fee_pct != null ? num(fees.withdrawal_fee_pct) / 100 : num(subscription?.package.withdrawal_fee_pct),
+    depositFeeRate: num(fees?.deposit_fee_pct) / 100,
     dailyTrend: analytics?.daily ?? [],
     tasks,
     activities,

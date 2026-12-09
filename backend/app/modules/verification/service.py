@@ -14,6 +14,7 @@ from typing import Literal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.modules.assets.models import AssetKind, AssetStatus
 from app.modules.campaigns.models import Campaign
 from app.modules.campaigns.defaults import AD_MAX_SECONDS, AD_UNLOCK_SECONDS
@@ -71,10 +72,30 @@ def daily_quota(session: Session, user_id: uuid.UUID) -> tuple[Subscription | No
             Interaction.user_id == user_id,
             Interaction.day == utc_today(),
             Interaction.status == InteractionStatus.verified,
+            Interaction.trial.is_(False),
         )
     )
     quota = sub.package.daily_quota if sub else 0
     return sub, quota, int(used or 0)
+
+
+def trial_status(session: Session, user_id: uuid.UUID) -> tuple[bool, int]:
+    """(trial still available, trial ads already completed). The trial is a one-off: it ends after
+    `settings.trial_ads` verified ads, and never reopens for someone who has had a package."""
+    ever_subscribed = session.scalar(
+        select(func.count(Subscription.id)).where(Subscription.user_id == user_id, Subscription.activated_at.is_not(None))
+    )
+    used = int(
+        session.scalar(
+            select(func.count(Interaction.id)).where(
+                Interaction.user_id == user_id,
+                Interaction.trial.is_(True),
+                Interaction.status == InteractionStatus.verified,
+            )
+        )
+        or 0
+    )
+    return (not ever_subscribed) and used < settings.trial_ads, used
 
 
 def start(
@@ -85,9 +106,12 @@ def start(
         raise VerificationError("Campaign is not available", 404)
 
     sub, quota, used = daily_quota(session, user_id)
+    trial = False
     if sub is None:
-        raise VerificationError("An active participation package is required", 403)
-    if used >= quota:
+        trial, _ = trial_status(session, user_id)
+        if not trial:
+            raise VerificationError("Your free trial is over. Subscribe to a participation package to keep earning", 403)
+    elif used >= quota:
         raise VerificationError("Daily task quota reached", 429)
 
     today = utc_today()
@@ -119,6 +143,7 @@ def start(
         started_at=now,
         last_event_at=now,
         required_seconds=required_seconds(campaign),
+        trial=trial,
         client_ip=ip,
         user_agent=(ua or "")[:400] or None,
         events=[],
@@ -242,7 +267,10 @@ def _rejection_reason(session, it, campaign, now, rating, answer, feedback, user
     if campaign.requires_feedback and len((feedback or "").strip()) < 10:
         return "Written feedback of at least 10 characters is required"
 
-    _, quota, used = daily_quota(session, user_id)
-    if used >= quota:
+    sub, quota, used = daily_quota(session, user_id)
+    if sub is None:
+        if not it.trial or not trial_status(session, user_id)[0]:
+            return "Free trial limit reached"
+    elif used >= quota:
         return "Daily task quota reached"
     return None

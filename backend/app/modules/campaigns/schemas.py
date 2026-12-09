@@ -131,4 +131,5 @@ class FeedOut(BaseModel):
     daily_quota: int
     completed_today: int
     remaining_quota: int
+    trial: bool = False  # free-trial mode: no package yet, a few ads to try (quota fields then count the trial)
     items: list[FeedItem]

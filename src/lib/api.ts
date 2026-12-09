@@ -1,4 +1,4 @@
-// Typed client for the Attentia FastAPI backend.
+// Typed client for the Rewardly FastAPI backend.
 // In development Vite proxies /api to the API (see vite.config.ts); in Docker nginx does.
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '/api/v1';
@@ -44,7 +44,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, 'Cannot reach the Attentia API. Is the backend running?');
+    throw new ApiError(0, 'Cannot reach the Rewardly API. Is the backend running?');
   }
 
   if (!res.ok) {
@@ -79,6 +79,7 @@ export interface ApiUser {
   email: string;
   username: string;
   full_name: string | null;
+  phone: string | null;
   role: Role;
   kyc_status: 'none' | 'pending' | 'verified' | 'rejected';
   two_factor_enabled: boolean;
@@ -104,8 +105,8 @@ export interface ApiPackage {
 export const authApi = {
   login: (identifier: string, password: string) =>
     api.post<TokenResponse>('/auth/login', { identifier, password }),
-  register: (email: string, password: string) =>
-    api.post<TokenResponse>('/auth/register', { email, password }),
+  register: (email: string, password: string, phone: string) =>
+    api.post<TokenResponse>('/auth/register', { email, password, phone }),
   me: () => api.get<ApiUser>('/users/me'),
 };
 
@@ -164,6 +165,8 @@ export interface ApiFeed {
   daily_quota: number;
   completed_today: number;
   remaining_quota: number;
+  /** Free trial: no package yet; the quota fields then describe the few trial ads. */
+  trial?: boolean;
   items: ApiFeedItem[];
 }
 
@@ -208,7 +211,7 @@ export interface ApiLedgerEntry {
   created_at: string;
 }
 
-export type ApiNetwork = 'TRC-20' | 'ERC-20' | 'POLYGON' | 'MPESA';
+export type ApiNetwork = 'ERC-20' | 'MPESA' | 'CRYPTO';
 
 export interface ApiMpesaInfo {
   phone: string;
@@ -234,6 +237,9 @@ export interface ApiDeposit {
   confirmed_at: string | null;
   created_at: string;
   explorer_url: string | null;
+  fee_amount?: string;
+  /** Paymento hosted checkout (crypto deposits still awaiting payment). */
+  payment_url?: string | null;
 }
 
 export interface ApiWithdrawal {
@@ -297,12 +303,28 @@ export const packagesApi = {
   subscription: () => api.get<ApiSubscription | null>('/packages/subscription'),
 };
 
+export interface ApiFees {
+  /** % added on top of a package price when depositing. */
+  deposit_fee_pct: string;
+  /** % taken from withdrawals; null means each package's own fee applies. */
+  withdrawal_fee_pct: string | null;
+}
+
+export interface ApiEligibility {
+  allowed: boolean;
+  reasons: string[];
+  ads_required: number;
+}
+
 export const paymentsApi = {
+  eligibility: () => api.get<ApiEligibility>('/payments/withdrawal-eligibility'),
+  fees: () => api.get<ApiFees>('/payments/fees'),
   deposits: () => api.get<ApiDeposit[]>('/payments/deposits'),
   createDeposit: (packageId: string, network: ApiNetwork) =>
     api.post<ApiDeposit>('/payments/deposits', { package_id: packageId, network }),
   /** Development only (the API answers 404 elsewhere). */
   simulateDeposit: (id: string, amount: string) => api.post<ApiDeposit>(`/payments/deposits/${id}/simulate`, { amount }),
+  cancelDeposit: (id: string) => api.post<ApiDeposit>(`/payments/deposits/${id}/cancel`, {}),
   mpesaInfo: () => api.get<ApiMpesaInfo>('/payments/mpesa-info'),
   submitMpesaCode: (id: string, code?: string, phone?: string) =>
     api.post<ApiDeposit>(`/payments/deposits/${id}/mpesa-code`, { code: code || null, phone: phone || null }),
@@ -316,7 +338,7 @@ export const analyticsApi = {
 };
 
 export const profileApi = {
-  update: (body: { full_name: string }) => api.patch<ApiUser>('/users/me', body),
+  update: (body: { full_name?: string; phone?: string; current_password?: string }) => api.patch<ApiUser>('/users/me', body),
   changePassword: (current_password: string, new_password: string) =>
     api.post<void>('/users/me/password', { current_password, new_password }),
   health: () => api.get<{ status: string; environment?: string }>('/health'),

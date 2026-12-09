@@ -62,7 +62,7 @@ export const SecuritySection: React.FC = () => {
             </h2>
 
             <p className="text-base text-[#9fa5c7] leading-relaxed mb-6">
-              Rather than making empty promises like “100% impenetrable,” Attentia operates under systematic risk architecture, automated cryptographic verification, and auditable on-chain accounting.
+              Rather than making empty promises like “100% impenetrable,” Rewardly operates under systematic risk architecture, automated cryptographic verification, and auditable on-chain accounting.
             </p>
 
             <div className="flex flex-wrap gap-4 text-xs font-semibold text-[#8b6dfc]">
@@ -125,12 +125,12 @@ export const SecuritySection: React.FC = () => {
             <div>
               <h4 className="text-sm font-bold text-white">Public Transaction Verification</h4>
               <p className="text-xs text-[#8288aa]">
-                Verify recent platform batch disbursements on TRONSCAN or Etherscan in real-time.
+                Verify recent platform batch disbursements on Etherscan in real-time.
               </p>
             </div>
           </div>
           <a
-            href="https://tronscan.org"
+            href="https://etherscan.io"
             target="_blank"
             rel="noopener noreferrer"
             className="px-4 py-2 rounded-full bg-[#1d1f3c] hover:bg-[#2b2e57] text-xs font-semibold text-[#c7b7fd] border border-[#353866] transition-all flex items-center gap-1.5 shrink-0"

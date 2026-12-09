@@ -70,7 +70,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onOpenAuth, onExploreD
             <div className="relative h-[240px] sm:h-[340px] md:h-[420px] w-full overflow-hidden">
               <img
                 src={heroCoinsImg}
-                alt="Attentia attention rewards 3D landscape"
+                alt="Rewardly attention rewards 3D landscape"
                 className="w-full h-full object-cover object-center transform scale-[1.02] filter brightness-[0.88] contrast-[1.05]"
                 referrerPolicy="no-referrer"
               />
@@ -182,7 +182,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onOpenAuth, onExploreD
           <div className="mt-4 p-3.5 rounded-xl bg-[#131427]/80 border border-[#22243d] flex items-start sm:items-center gap-3 text-xs text-[#8f94ab]">
             <ShieldCheck className="w-4 h-4 text-[#8a68fa] shrink-0 mt-0.5 sm:mt-0" />
             <p className="leading-normal">
-              <strong className="text-[#c6cbdf] font-semibold">Important regulatory notice:</strong> Attentia does not offer or imply guaranteed investment returns or guaranteed profits. Package pricing, daily quotas, eligibility requirements, transparent fees, and withdrawal conditions are strictly defined in accordance with advertiser engagement.
+              <strong className="text-[#c6cbdf] font-semibold">Important regulatory notice:</strong> Rewardly does not offer or imply guaranteed investment returns or guaranteed profits. Package pricing, daily quotas, eligibility requirements, transparent fees, and withdrawal conditions are strictly defined in accordance with advertiser engagement.
             </p>
           </div>
         </div>

@@ -36,7 +36,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
         <div className="text-xs sm:text-sm text-[#9da3c4] leading-relaxed space-y-3 max-h-[60vh] overflow-y-auto pr-2">
           <p>{content}</p>
           <p>
-            Attentia enforces strict anti-money laundering (AML) and know-your-customer (KYC) standards where applicable by jurisdiction. Users are responsible for reporting any reward receipts to their relevant local tax authorities.
+            Rewardly enforces strict anti-money laundering (AML) and know-your-customer (KYC) standards where applicable by jurisdiction. Users are responsible for reporting any reward receipts to their relevant local tax authorities.
           </p>
           <p>
             Participation tiers grant daily task quota access for the specified duration cycle. Platform deposits are utilized to secure validator bandwith and sponsor pool accessibility.

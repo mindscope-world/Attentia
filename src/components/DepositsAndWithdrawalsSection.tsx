@@ -16,21 +16,19 @@ export const DepositsAndWithdrawalsSection: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'deposit' | 'withdraw'>('deposit');
   
   // Deposit Mockup State
-  const [depositNetwork, setDepositNetwork] = useState<'TRC20' | 'ERC20' | 'POLYGON'>('TRC20');
+  const [depositNetwork, setDepositNetwork] = useState<'ERC20'>('ERC20');
   const [copied, setCopied] = useState(false);
   const [showQr, setShowQr] = useState(false);
 
   // Withdrawal Mockup State
   const [withdrawAmount, setWithdrawAmount] = useState('100');
   const [withdrawAddress, setWithdrawAddress] = useState('');
-  const [withdrawNetwork, setWithdrawNetwork] = useState('TRC20');
+  const [withdrawNetwork, setWithdrawNetwork] = useState('ERC20');
   const [withdrawSubmitted, setWithdrawSubmitted] = useState(false);
   const [withdrawStage, setWithdrawStage] = useState<1 | 2 | 3>(2);
 
   const depositAddresses = {
-    TRC20: 'TPyM8c7h4aL89QhZk2u8vX5yNmW0eR1t3p',
     ERC20: '0x7A4b9e28D5b4C17983FcAf86c7104d4D8A92F4c8',
-    POLYGON: '0x3D88f219Cb0e14a7904EcB589d1b64c010A56E21',
   };
 
   const handleCopy = () => {
@@ -131,7 +129,7 @@ export const DepositsAndWithdrawalsSection: React.FC = () => {
               <div className="p-4 rounded-2xl bg-[#181525] border border-[#3d2e1b] flex items-start gap-3">
                 <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
                 <div className="text-xs text-[#b8a994] leading-relaxed">
-                  <strong className="text-amber-300 font-semibold">Unmistakable Network Identification:</strong> A frequent crypto pitfall is sending tokens to the wrong chain. Always verify that your sending wallet network strictly matches the selected receiving network (TRC-20 vs ERC-20).
+                  <strong className="text-amber-300 font-semibold">Unmistakable Network Identification:</strong> A frequent crypto pitfall is sending tokens to the wrong chain. Always verify that your sending wallet network strictly matches the selected receiving network (Ethereum ERC-20).
                 </div>
               </div>
             </div>
@@ -155,11 +153,9 @@ export const DepositsAndWithdrawalsSection: React.FC = () => {
                 <label className="text-xs font-semibold text-[#8f96b9] block mb-2">
                   Select Blockchain Network & Asset:
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 gap-2">
                   {[
-                    { id: 'TRC20', label: 'USDT (TRC-20)', speed: '~2 mins', tag: 'Lowest Fees' },
                     { id: 'ERC20', label: 'USDT (ERC-20)', speed: '~8 mins', tag: 'Ethereum' },
-                    { id: 'POLYGON', label: 'USDC (Polygon)', speed: '~3 mins', tag: 'Fast' },
                   ].map((net) => (
                     <button
                       key={net.id}
@@ -284,7 +280,7 @@ export const DepositsAndWithdrawalsSection: React.FC = () => {
                       3. Supported Assets & Networks
                     </span>
                     <p className="text-[11px] text-[#8187a8]">
-                      USDT (TRC-20, ERC-20) and USDC (Polygon PoS). Dollar-pegged stability at all times.
+                      USDT on Ethereum (ERC-20), or M-Pesa (KES). Dollar-pegged stability at all times.
                     </p>
                   </div>
 
@@ -293,7 +289,7 @@ export const DepositsAndWithdrawalsSection: React.FC = () => {
                       4. Transparent Processing Fees
                     </span>
                     <p className="text-[11px] text-[#8187a8]">
-                      Starter: 2.0%, Growth: 1.5%, Pro: 1.0% plus standard network gas fee (typically &lt; $1 on TRC20).
+                      Starter: 2.0%, Growth: 1.5%, Pro: 1.0% plus standard Ethereum network gas fee.
                     </p>
                   </div>
 
@@ -369,9 +365,8 @@ export const DepositsAndWithdrawalsSection: React.FC = () => {
                       onChange={(e) => setWithdrawNetwork(e.target.value)}
                       className="w-full bg-[#0b0c16] border border-[#242747] rounded-xl py-2.5 px-3 text-white text-xs focus:border-[#7c5cfc] outline-none cursor-pointer"
                     >
-                      <option value="TRC20">USDT (TRON TRC-20) — ~2 min settlement</option>
                       <option value="ERC20">USDT (Ethereum ERC-20) — ~10 min settlement</option>
-                      <option value="POLYGON">USDC (Polygon PoS) — ~3 min settlement</option>
+                      <option value="MPESA">M-Pesa (KES) — admin approval</option>
                     </select>
                   </div>
 

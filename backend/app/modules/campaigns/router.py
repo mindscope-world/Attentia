@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
 
 from app.core import cache, storage
+from app.core.config import settings
 from app.modules.assets import youtube
 from app.modules.assets.models import Asset, AssetStatus
 from app.modules.campaigns.models import Campaign, CampaignStatus
@@ -21,7 +22,7 @@ from app.modules.rewards.service import calculate_reward
 from app.modules.users.deps import AdvertiserOrAdmin, CurrentUser, DbSession
 from app.modules.users.models import Role, User
 from app.modules.verification.models import Interaction, InteractionStatus
-from app.modules.verification.service import daily_quota
+from app.modules.verification.service import daily_quota, trial_status
 
 router = APIRouter(prefix="/campaigns", tags=["campaigns"])
 
@@ -81,6 +82,11 @@ async def feed(user: CurrentUser, session: DbSession) -> FeedOut:
     """Available sponsored-content tasks for the current participant."""
     live = await cache.cached(LIVE_CACHE_KEY, lambda: _load_live(session), ttl=30)
     sub, quota, used = await session.run_sync(lambda s: daily_quota(s, user.id))
+    trial = False
+    if sub is None:
+        trial, trial_used = await session.run_sync(lambda s: trial_status(s, user.id))
+        if trial:
+            quota, used = settings.trial_ads, trial_used
     done_today = set(
         await session.scalars(
             select(Interaction.campaign_id).where(
@@ -119,6 +125,7 @@ async def feed(user: CurrentUser, session: DbSession) -> FeedOut:
         daily_quota=quota,
         completed_today=used,
         remaining_quota=max(0, quota - used),
+        trial=trial,
         items=items,
     )
 

@@ -1,0 +1,149 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { ApiPackageFull } from '../../lib/api';
+import { adminApi } from '../../lib/adminApi';
+import { Badge, Btn, Card, Field, errMsg, inputCls } from './ui';
+
+interface Draft {
+  price: string;
+  daily_quota: string;
+  min_withdrawal: string;
+  fee_pct: string; // shown as a percentage, stored as a fraction
+  is_active: boolean;
+}
+
+const toDraft = (p: ApiPackageFull & { min_withdrawal?: string; withdrawal_fee_pct?: string }): Draft => ({
+  price: String(Number(p.price)),
+  daily_quota: String(p.daily_quota),
+  min_withdrawal: String(Number(p.min_withdrawal ?? 0)),
+  fee_pct: String(+(Number(p.withdrawal_fee_pct ?? 0) * 100).toFixed(2)),
+  is_active: p.is_active,
+});
+
+export const AdminPackages: React.FC<{ notify: (msg: string, error?: boolean) => void }> = ({ notify }) => {
+  const [packages, setPackages] = useState<ApiPackageFull[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [saving, setSaving] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    adminApi
+      .packages()
+      .then((list) => {
+        setPackages(list);
+        setDrafts(Object.fromEntries(list.map((p) => [p.id, toDraft(p)])));
+      })
+      .catch((e) => notify(errMsg(e), true));
+  }, [notify]);
+  useEffect(load, [load]);
+
+  const set = (id: string, patch: Partial<Draft>) => setDrafts((d) => ({ ...d, [id]: { ...d[id], ...patch } }));
+
+  const save = async (p: ApiPackageFull) => {
+    const d = drafts[p.id];
+    const price = Number(d.price);
+    const quota = Number(d.daily_quota);
+    const minW = Number(d.min_withdrawal);
+    const fee = Number(d.fee_pct);
+    if (!(price > 0) || !Number.isInteger(quota) || quota <= 0 || minW < 0 || !(fee >= 0 && fee < 100)) {
+      notify('Check the values: price and daily tasks must be above 0, the fee between 0 and 100%.', true);
+      return;
+    }
+    setSaving(p.id);
+    try {
+      await adminApi.updatePackage(p.id, {
+        price: price.toFixed(2),
+        daily_quota: quota,
+        min_withdrawal: minW.toFixed(2),
+        withdrawal_fee_pct: (fee / 100).toFixed(4),
+        is_active: d.is_active,
+      });
+      notify(`${p.name} updated.`);
+      load();
+    } catch (e) {
+      notify(errMsg(e), true);
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  const [fees, setFeesState] = useState({ deposit: '0', withdrawal: '' });
+  const [savingFees, setSavingFees] = useState(false);
+  useEffect(() => {
+    adminApi
+      .fees()
+      .then((f) => setFeesState({ deposit: String(Number(f.deposit_fee_pct)), withdrawal: f.withdrawal_fee_pct == null ? '' : String(Number(f.withdrawal_fee_pct)) }))
+      .catch((e) => notify(errMsg(e), true));
+  }, [notify]);
+
+  const saveFees = async () => {
+    const dep = Number(fees.deposit);
+    const wd = fees.withdrawal.trim() === '' ? null : Number(fees.withdrawal);
+    if (!(dep >= 0 && dep <= 50) || (wd !== null && !(wd >= 0 && wd <= 50))) {
+      notify('Fees must be between 0% and 50%.', true);
+      return;
+    }
+    setSavingFees(true);
+    try {
+      await adminApi.setFees({ deposit_fee_pct: String(dep), withdrawal_fee_pct: wd === null ? null : String(wd) });
+      notify('Platform fees updated.');
+    } catch (e) {
+      notify(errMsg(e), true);
+    } finally {
+      setSavingFees(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <Card title="Platform fees">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          <Field label="Deposit fee (% on top of the package price)">
+            <input className={inputCls} type="number" min="0" max="50" step="0.01" value={fees.deposit} onChange={(e) => setFeesState((f) => ({ ...f, deposit: e.target.value }))} />
+          </Field>
+          <Field label="Withdrawal fee (% of the amount)">
+            <input className={inputCls} type="number" min="0" max="50" step="0.01" placeholder="blank = use each package's fee" value={fees.withdrawal} onChange={(e) => setFeesState((f) => ({ ...f, withdrawal: e.target.value }))} />
+          </Field>
+          <Btn variant="primary" disabled={savingFees} onClick={saveFees}>{savingFees ? 'Saving…' : 'Save fees'}</Btn>
+        </div>
+        <p className="text-[11px] text-[#71789c] mt-3">
+          The deposit fee is added to what the participant pays (price + fee) and is booked as platform revenue; the package is credited at its normal price.
+          A withdrawal fee set here applies to every package; leave it blank to keep the per-package fees below. Changes apply to deposits and withdrawals created from now on.
+        </p>
+      </Card>
+      <p className="text-xs text-[#8f96b9]">
+        The deposit amount is the package price in USD (M-Pesa is converted to KES at the live rate). A new price applies to deposits started after you save;
+        deposits already waiting for payment keep the amount they were created with.
+      </p>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {packages.map((p) => {
+          const d = drafts[p.id];
+          if (!d) return null;
+          return (
+            <Card key={p.id} title={p.name} action={<Badge tone={d.is_active ? 'green' : 'gray'}>{p.code}</Badge>}>
+              <div className="space-y-3">
+                <Field label="Deposit amount (USD)">
+                  <input className={inputCls} type="number" min="0.01" step="0.01" value={d.price} onChange={(e) => set(p.id, { price: e.target.value })} />
+                </Field>
+                <Field label="Daily tasks">
+                  <input className={inputCls} type="number" min="1" step="1" value={d.daily_quota} onChange={(e) => set(p.id, { daily_quota: e.target.value })} />
+                </Field>
+                <Field label="Minimum withdrawal (USD)">
+                  <input className={inputCls} type="number" min="0" step="0.01" value={d.min_withdrawal} onChange={(e) => set(p.id, { min_withdrawal: e.target.value })} />
+                </Field>
+                <Field label="Withdrawal fee (%) — used when no platform withdrawal fee is set">
+                  <input className={inputCls} type="number" min="0" max="99.99" step="0.01" value={d.fee_pct} onChange={(e) => set(p.id, { fee_pct: e.target.value })} />
+                </Field>
+                <label className="flex items-center gap-2 text-xs text-[#aab1d3] cursor-pointer">
+                  <input type="checkbox" checked={d.is_active} onChange={(e) => set(p.id, { is_active: e.target.checked })} />
+                  Available to buy
+                </label>
+                <Btn variant="primary" className="w-full" disabled={saving === p.id} onClick={() => save(p)}>
+                  {saving === p.id ? 'Saving…' : 'Save changes'}
+                </Btn>
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

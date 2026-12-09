@@ -22,14 +22,14 @@ def _fixed_rate(monkeypatch):
 
 
 async def test_admin_sets_deposit_number(client, admin):
-    r = await client.put("/payments/admin/mpesa-settings", json={"phone": "0722 111 222", "account_name": "Attentia Test"}, headers=admin)
+    r = await client.put("/payments/admin/mpesa-settings", json={"phone": "0722 111 222", "account_name": "Rewardly Test"}, headers=admin)
     assert r.status_code == 200 and r.json()["phone"] == "0722 111 222"
     bad = await client.put("/payments/admin/mpesa-settings", json={"phone": "12345", "account_name": "X Y"}, headers=admin)
     assert bad.status_code == 422
     u = await client.post("/auth/register", json={"email": "num@example.com", "password": "longpassword"})
     h = {"Authorization": f"Bearer {u.json()['access_token']}"}
     info = (await client.get("/payments/mpesa-info", headers=h)).json()
-    assert info["phone"] == "0722 111 222" and info["account_name"] == "Attentia Test"
+    assert info["phone"] == "0722 111 222" and info["account_name"] == "Rewardly Test"
     # a non-admin can't change it
     assert (await client.put("/payments/admin/mpesa-settings", json={"phone": "0700 000 000", "account_name": "Hax Hax"}, headers=h)).status_code == 403
     await client.put("/payments/admin/mpesa-settings", json={"phone": settings.mpesa_phone, "account_name": settings.mpesa_account_name}, headers=admin)
@@ -44,7 +44,7 @@ async def test_mpesa_deposit_needs_admin_confirmation(client, admin):
 
     starter = next(p for p in (await client.get("/packages")).json() if p["code"] == "starter")
     d = (await client.post("/payments/deposits", json={"package_id": starter["id"], "network": "MPESA"}, headers=h)).json()
-    assert d["address"].startswith("ATT-") and d["explorer_url"] is None
+    assert d["address"].startswith("RWD-") and d["explorer_url"] is None
 
     # bad / valid code
     assert (await client.post(f"/payments/deposits/{d['id']}/mpesa-code", json={"code": "bad-code!!", "phone": "0712345678"}, headers=h)).status_code == 400
@@ -75,6 +75,8 @@ async def test_mpesa_withdrawal_goes_to_admin(client, admin, demo):
         post(s, user_id=uid, entry_type=EntryType.adjustment, reference_type="test", reference_id=uuid.uuid4(),
              legs=[(LedgerAccount.rewards, Decimal("100"))])
         s.commit()
+    from conftest import make_withdrawable
+    make_withdrawable("demo")
 
     bad = await client.post("/payments/withdrawals", json={"amount": "40", "network": "MPESA", "address": "12345"}, headers=demo)
     assert bad.status_code == 400 and "Safaricom" in bad.json()["detail"]

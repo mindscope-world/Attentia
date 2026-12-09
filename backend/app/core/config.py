@@ -52,8 +52,25 @@ class Settings(BaseSettings):
 
     # M-Pesa (manual rail). Participants send KES to this number; an admin confirms receipt.
     mpesa_phone: str = "0700 000 000"
-    mpesa_account_name: str = "Attentia Ltd"
+    mpesa_account_name: str = "Rewardly Ltd"
     kes_per_usd: Decimal = Decimal("129")
+
+    # Paymento crypto rail. Customers pay USDT through the Paymento hosted gateway; the payout wallet
+    # is configured in the Paymento merchant panel (never here). Leave the API key empty to disable it.
+    paymento_api_key: str = ""
+    paymento_secret_key: str = ""  # webhook (IPN) HMAC secret from the Paymento dashboard
+    paymento_api_url: str = "https://api.paymento.io"
+    paymento_gateway_url: str = "https://app.paymento.io/gateway"
+    # Where the browser returns after paying (the dashboard), e.g. https://app.example.com
+    frontend_url: str = "http://localhost:3000"
+
+    @property
+    def paymento_enabled(self) -> bool:
+        return bool(self.paymento_api_key and self.paymento_secret_key)
+
+    # Free trial and withdrawal gate
+    trial_ads: int = 3  # ads an unsubscribed user may watch (and earn from) in total
+    withdraw_min_ads: int = 3  # ads to complete under an active package before the first withdrawal
 
     # Rewards
     platform_fee_pct: Decimal = Decimal("0")

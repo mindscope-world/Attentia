@@ -19,7 +19,7 @@ export const PACKAGE_TIERS: PackageTier[] = [
       'Standard referral tracking (Tier 1)',
       'Minimum withdrawal threshold: $10.00',
       'Standard batch processing (within 24h)',
-      'USDT (TRC20 / ERC20) payouts',
+      'USDT (ERC-20) and M-Pesa payouts',
     ],
   },
   {
@@ -128,7 +128,7 @@ export const INITIAL_ACTIVITY_LOG: ActivityItem[] = [
   },
   {
     id: 'act-4',
-    title: 'Withdrawal request — USDT TRC-20 dispatch',
+    title: 'Withdrawal request — USDT ERC-20 dispatch',
     time: '2 hours ago',
     amount: '-$35.00',
     type: 'withdrawal',
@@ -148,7 +148,7 @@ export const FAQ_LIST: FaqItem[] = [
   {
     category: 'Platform & Rewards',
     question: 'What is the platform?',
-    answer: 'Attentia is a modern attention-rewards marketing platform that bridges premium digital advertisers with verified active consumers. Advertisers fund reward pools to receive genuine human attention, ratings, and qualitative feedback on digital campaigns, with micro-rewards distributed directly to participants upon task verification.',
+    answer: 'Rewardly is a modern attention-rewards marketing platform that bridges premium digital advertisers with verified active consumers. Advertisers fund reward pools to receive genuine human attention, ratings, and qualitative feedback on digital campaigns, with micro-rewards distributed directly to participants upon task verification.',
   },
   {
     category: 'Platform & Rewards',
@@ -163,7 +163,7 @@ export const FAQ_LIST: FaqItem[] = [
   {
     category: 'Deposits & Withdrawals',
     question: 'How do deposits work?',
-    answer: 'Deposits fund your participation package entry tier. When you choose a package (Starter $25, Growth $100, Pro $500), our system generates a unique blockchain deposit address supporting USDT (TRC-20 and ERC-20) or USDC (Polygon). Once the specified network confirms the transaction (typically 12 block confirmations), your package status is instantly credited.',
+    answer: 'Deposits fund your participation package entry tier. When you choose a package (Starter $25, Growth $100, Pro $500), our system generates a unique blockchain deposit address supporting USDT (ERC-20), crypto checkout, or M-Pesa. Once the specified network confirms the transaction (typically 12 block confirmations), your package status is instantly credited.',
   },
   {
     category: 'Deposits & Withdrawals',
@@ -173,16 +173,16 @@ export const FAQ_LIST: FaqItem[] = [
   {
     category: 'Deposits & Withdrawals',
     question: 'Are there fees?',
-    answer: 'Yes, platform withdrawal processing fees are fully transparent: 2.0% for Starter, 1.5% for Growth, and 1.0% for Pro. In addition, standard external blockchain gas fees apply when transmitting funds over TRC-20, ERC-20, or Polygon networks.',
+    answer: 'Yes, platform withdrawal processing fees are fully transparent: 2.0% for Starter, 1.5% for Growth, and 1.0% for Pro. In addition, standard external blockchain gas fees apply when transmitting funds over the Ethereum ERC-20 network.',
   },
   {
     category: 'Deposits & Withdrawals',
     question: 'What happens if my transaction is pending?',
-    answer: 'Blockchain transactions require decentralized validator confirmations. For TRC-20, confirmation usually takes 1 to 3 minutes. For Ethereum ERC-20, it may take 5 to 15 minutes depending on gas congestion. Our deposit tracker updates your status in real-time as blocks confirm.',
+    answer: 'Blockchain transactions require decentralized validator confirmations. For Ethereum ERC-20, it may take 5 to 15 minutes depending on gas congestion. Our deposit tracker updates your status in real-time as blocks confirm.',
   },
   {
     category: 'Referrals',
     question: 'How does the referral system work?',
-    answer: 'Attentia offers an activity-based multi-tier referral tree. When invitees you register complete sponsored activities, you receive a transparent commission (e.g., Tier 1: 5%, Tier 2: 2% on Growth). Referral rewards derive solely from genuine ad engagement, not merely from user signups.',
+    answer: 'Rewardly offers an activity-based multi-tier referral tree. When invitees you register complete sponsored activities, you receive a transparent commission (e.g., Tier 1: 5%, Tier 2: 2% on Growth). Referral rewards derive solely from genuine ad engagement, not merely from user signups.',
   },
 ];

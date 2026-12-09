@@ -10,9 +10,11 @@ from app.core.config import settings
 from app.modules.packages.models import Package, Subscription, SubscriptionStatus
 from app.modules.packages.service import activate_subscription
 from app.modules.payments.fx import get_rate
+from app.modules.payments.addresses import validate_payout
 from app.modules.payments.chain import ADDRESS_PATTERNS, address_provider, chain_monitor, normalise_mpesa_phone
 from app.modules.payments.models import (
     NETWORK_ASSET,
+    AppSetting,
     Deposit,
     DepositStatus,
     Network,
@@ -22,6 +24,7 @@ from app.modules.payments.models import (
 from app.modules.rewards.models import EntryType, LedgerAccount
 from app.modules.rewards.service import lock_user, post, q2, sync_balances
 from app.modules.users.models import KycStatus, User
+from app.modules.verification.models import Interaction, InteractionStatus
 
 
 class PaymentError(Exception):
@@ -30,14 +33,30 @@ class PaymentError(Exception):
         self.code = code
 
 
+# ---------------------------------------------------------------- platform fees
+
+DEPOSIT_FEE_KEY = "deposit_fee_pct"
+WITHDRAWAL_FEE_KEY = "withdrawal_fee_pct"
+
+
+def get_fee(session: Session, key: str) -> Decimal | None:
+    """Admin-set platform fee as a fraction (0.02 = 2%); None when the admin has not set one."""
+    row = session.get(AppSetting, key)
+    return Decimal(row.value) if row is not None and row.value != "" else None
+
+
 # ---------------------------------------------------------------- deposits
 
 
 def create_deposit(session: Session, *, user_id: uuid.UUID, package_id: uuid.UUID, network: Network) -> Deposit:
+    user = session.get(User, user_id)
+    if user is None or not user.phone:
+        raise PaymentError("Add your phone number in Settings before making a deposit", 403)
     package = session.get(Package, package_id)
     if package is None or not package.is_active:
         raise PaymentError("Package not available", 404)
 
+    fee = q2(Decimal(package.price) * (get_fee(session, DEPOSIT_FEE_KEY) or Decimal(0)))
     sub = Subscription(user_id=user_id, package_id=package.id, status=SubscriptionStatus.pending_payment)
     session.add(sub)
     session.flush()
@@ -52,8 +71,9 @@ def create_deposit(session: Session, *, user_id: uuid.UUID, package_id: uuid.UUI
         asset=NETWORK_ASSET[network],
         address=address_provider.address_for(network, index),
         derivation_index=index,
-        expected_amount=package.price,
-        required_confirmations=1 if network == Network.mpesa else settings.deposit_required_confirmations,
+        expected_amount=package.price + fee,
+        fee_amount=fee,
+        required_confirmations=1 if network in (Network.mpesa, Network.crypto) else settings.deposit_required_confirmations,
         expires_at=datetime.now(UTC) + timedelta(minutes=settings.deposit_expiry_minutes),
     )
     session.add(deposit)
@@ -91,6 +111,9 @@ def submit_mpesa_code(session: Session, deposit: Deposit, code: str | None, phon
         if not re.match(ADDRESS_PATTERNS[Network.mpesa], phone.replace(" ", "")):
             raise PaymentError("Enter the Safaricom number you paid from, e.g. 0712 345 678")
         deposit.payer_phone = normalise_mpesa_phone(phone)
+    elif deposit.payer_phone is None:
+        owner = session.get(User, deposit.user_id)
+        deposit.payer_phone = owner.phone if owner else None  # the registered number, so the admin can match it
     deposit.status = DepositStatus.pending
     session.flush()
     return deposit
@@ -114,11 +137,48 @@ def reject_mpesa_deposit(session: Session, deposit: Deposit) -> Deposit:
         raise PaymentError("Not an M-Pesa deposit")
     if deposit.status not in (DepositStatus.awaiting_payment, DepositStatus.pending):
         raise PaymentError(f"Deposit is {deposit.status}", 409)
+    return fail_deposit(session, deposit)
+
+
+def cancel_unpaid_deposit(session: Session, deposit: Deposit) -> Deposit:
+    if deposit.status != DepositStatus.awaiting_payment:
+        raise PaymentError("This deposit can no longer be cancelled", 409)
+    return fail_deposit(session, deposit)
+
+
+def fail_deposit(session: Session, deposit: Deposit) -> Deposit:
     deposit.status = DepositStatus.failed
     if deposit.subscription_id:
         sub = session.get(Subscription, deposit.subscription_id)
         if sub and sub.status == SubscriptionStatus.pending_payment:
             sub.status = SubscriptionStatus.cancelled
+    session.flush()
+    return deposit
+
+
+def mark_paymento_seen(session: Session, deposit: Deposit) -> Deposit:
+    """Webhook: funds are on-chain but not final yet."""
+    if deposit.status == DepositStatus.awaiting_payment:
+        deposit.status = DepositStatus.pending
+        session.flush()
+    return deposit
+
+
+def confirm_paymento_deposit(
+    session: Session, deposit: Deposit, *, received_ratio: Decimal, tx_hash: str
+) -> Deposit:
+    """Webhook, after a successful Paymento verify. `received_ratio` is crypto received / crypto
+    expected, capped at 1: a full payment credits exactly the package price, a short one is booked
+    as underpaid for support (existing `_finalise` rules)."""
+    if deposit.network != Network.crypto:
+        raise PaymentError("Not a crypto deposit")
+    if deposit.status not in (DepositStatus.awaiting_payment, DepositStatus.pending):
+        raise PaymentError(f"Deposit is {deposit.status}", 409)
+    ratio = min(max(received_ratio, Decimal(0)), Decimal(1))
+    deposit.received_amount = Decimal(deposit.expected_amount) if ratio >= 1 else q2(Decimal(deposit.expected_amount) * ratio)
+    deposit.tx_hash = tx_hash
+    deposit.confirmations = deposit.required_confirmations
+    _finalise(session, deposit)
     session.flush()
     return deposit
 
@@ -143,6 +203,7 @@ def _finalise(session: Session, deposit: Deposit) -> None:
     lock_user(session, deposit.user_id)
     received = Decimal(deposit.received_amount)
     expected = Decimal(deposit.expected_amount)
+    fee = Decimal(deposit.fee_amount or 0)
     post(
         session,
         user_id=deposit.user_id,
@@ -167,7 +228,11 @@ def _finalise(session: Session, deposit: Deposit) -> None:
             entry_type=EntryType.package_purchase,
             reference_type="subscription",
             reference_id=sub.id,
-            legs=[(LedgerAccount.deposits, -expected), (LedgerAccount.packages, expected)],
+            legs=[
+                (LedgerAccount.deposits, -expected),
+                (LedgerAccount.packages, expected - fee),
+                *([(LedgerAccount.fees, fee)] if fee else []),
+            ],
             description="Participation package activation",
         )
         activate_subscription(session, sub)
@@ -178,7 +243,7 @@ def scan_pending(session: Session) -> int:
         select(Deposit)
         .where(
             Deposit.status.in_([DepositStatus.awaiting_payment, DepositStatus.pending]),
-            Deposit.network != Network.mpesa,  # manual rail: only an admin can confirm
+            Deposit.network.notin_([Network.mpesa, Network.crypto]),  # confirmed by an admin / the Paymento webhook
         )
         .with_for_update(skip_locked=True)
     ).all()
@@ -205,34 +270,78 @@ def expire_stale(session: Session) -> int:
 # ---------------------------------------------------------------- withdrawals
 
 
+def withdrawal_blockers(session: Session, user: User) -> list[str]:
+    """Everything currently stopping this user from withdrawing, in plain words (empty = allowed)."""
+    from app.modules.verification.service import daily_quota
+
+    out: list[str] = []
+    if not user.phone:
+        out.append("Add your phone number in Settings.")
+    if user.kyc_status != KycStatus.verified:
+        out.append("Identity verification is required before withdrawing.")
+    sub, _, _ = daily_quota(session, user.id)
+    if sub is None:
+        out.append("An active participation package is required. Subscribe to a package first.")
+    else:
+        done = int(
+            session.scalar(
+                select(func.count(Interaction.id)).where(
+                    Interaction.user_id == user.id,
+                    Interaction.status == InteractionStatus.verified,
+                    Interaction.trial.is_(False),
+                    Interaction.verified_at >= sub.activated_at,
+                )
+            )
+            or 0
+        )
+        if done < settings.withdraw_min_ads:
+            out.append(f"Watch {settings.withdraw_min_ads - done} more ad(s) with your package to unlock withdrawals ({done}/{settings.withdraw_min_ads} done).")
+    if not user.is_active:
+        out.append("Your account is suspended.")
+    return out
+
+
 def request_withdrawal(
     session: Session, *, user: User, amount: Decimal, network: Network, address: str
 ) -> Withdrawal:
-    if user.kyc_status != KycStatus.verified:
-        raise PaymentError("Identity verification is required before withdrawing", 403)
-    address = address.strip()
-    if not re.match(ADDRESS_PATTERNS[network], address.replace(" ", "")):
-        raise PaymentError(
-            "Enter a valid Safaricom number, e.g. 0712 345 678" if network == Network.mpesa else f"Invalid {network.value} address"
-        )
-    if network == Network.mpesa:
-        address = normalise_mpesa_phone(address)
-
+    if network == Network.crypto:
+        raise PaymentError("Choose a payout network")
     lock_user(session, user.id)
+    blockers = withdrawal_blockers(session, user)
+    if blockers:
+        raise PaymentError(blockers[0], 403)
+
+    # The destination must be real and must belong to this user.
+    address = address.strip()
+    if network == Network.mpesa:
+        if not re.match(ADDRESS_PATTERNS[network], address.replace(" ", "")):
+            raise PaymentError("Enter a valid Safaricom number, e.g. 0712 345 678")
+        address = normalise_mpesa_phone(address)
+        if address != user.phone:
+            raise PaymentError("M-Pesa withdrawals are only paid to the phone number registered on your account", 403)
+    else:
+        try:
+            address = validate_payout(network, address)
+        except ValueError as e:
+            raise PaymentError(str(e))
+
     from app.modules.verification.service import daily_quota
 
     sub, _, _ = daily_quota(session, user.id)
-    if sub is None:
-        raise PaymentError("An active participation package is required", 403)
     pkg = sub.package
     amount = q2(amount)
+    available = sync_balances(session, user.id)[LedgerAccount.rewards]
+    if available <= 0:
+        raise PaymentError("Your available balance is $0.00, there is nothing to withdraw", 400)
     if amount < pkg.min_withdrawal:
         raise PaymentError(f"Minimum withdrawal for {pkg.name} is ${pkg.min_withdrawal}")
-    available = sync_balances(session, user.id)[LedgerAccount.rewards]
     if amount > available:
         raise PaymentError(f"Insufficient available balance (${available})")
+    if session.scalar(select(Withdrawal.id).where(Withdrawal.user_id == user.id, Withdrawal.status == WithdrawalStatus.requested)):
+        raise PaymentError("You already have a withdrawal waiting for review. Wait until it is processed.", 409)
 
-    fee = q2(amount * Decimal(pkg.withdrawal_fee_pct))
+    override = get_fee(session, WITHDRAWAL_FEE_KEY)
+    fee = q2(amount * (override if override is not None else Decimal(pkg.withdrawal_fee_pct)))
     w = Withdrawal(
         user_id=user.id,
         network=network,

@@ -145,7 +145,7 @@ export const DashboardPreviewSection: React.FC<DashboardPreviewSectionProps> = (
                 <div className="p-4 rounded-xl bg-[#0f1021] border border-[#21233f]">
                   <span className="text-xs text-[#7e85a6] block mb-1">Pending Withdrawal</span>
                   <div className="text-2xl font-bold text-amber-300">$35.00</div>
-                  <span className="text-[11px] text-[#636a8d]">USDT TRC-20 dispatch</span>
+                  <span className="text-[11px] text-[#636a8d]">USDT ERC-20 dispatch</span>
                 </div>
               </div>
             </div>

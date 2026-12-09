@@ -48,7 +48,7 @@ export const AdvertiserDashboard: React.FC<{ onLogout: () => void }> = ({ onLogo
       <header className="sticky top-0 z-40 bg-[#0c0d1e]/90 backdrop-blur-md border-b border-[#1f223f] px-4 sm:px-8 py-3.5 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#6b45f6] to-[#a082ff] flex items-center justify-center text-white font-black">A</div>
-          <span className="font-extrabold text-white text-base tracking-tight">Attentia</span>
+          <span className="font-extrabold text-white text-base tracking-tight">Rewardly</span>
           <span className="text-[10px] uppercase font-mono font-bold text-sky-300 bg-sky-950/50 px-2 py-0.5 rounded border border-sky-700/50">Advertiser</span>
         </div>
         <div className="flex items-center gap-2">

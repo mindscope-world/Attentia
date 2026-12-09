@@ -26,6 +26,7 @@ import { ActivitiesTab } from './ActivitiesTab';
 import { NetworkTab } from './NetworkTab';
 import { SettingsTab } from './SettingsTab';
 import { ThemeToggle } from '../ThemeToggle';
+import { PhoneRequiredModal } from './PhoneRequiredModal';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router';
 
@@ -74,6 +75,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onBackToLandin
 
   return (
     <div className="min-h-screen bg-[#090a16] text-[#c4c9e2] font-sans antialiased flex flex-col selection:bg-[#7d5efc]/30 selection:text-white">
+      <PhoneRequiredModal />
       {/* Toast Notification Banner */}
       {notification && (
         <div className="fixed top-4 right-4 z-50 animate-bounce-short">
@@ -107,7 +109,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onBackToLandin
             </div>
             <div className="flex items-center gap-2">
               <span className="hidden min-[440px]:inline font-extrabold text-white text-base tracking-tight font-display">
-                Attentia
+                Rewardly
               </span>
               <span className="hidden sm:inline-block text-[10px] uppercase font-mono font-bold text-[#a488ff] bg-[#221c4b] px-2 py-0.5 rounded border border-[#3f317e]">
                 Portal
@@ -255,7 +257,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onBackToLandin
             </div>
 
             <button
-              onClick={() => setActiveTab('deposits-withdrawals')}
+              onClick={() => navigate('/dashboard/deposits-withdrawals?view=deposit')}
               className="w-full py-2 rounded-xl bg-[#1b1e3b] hover:bg-[#252952] border border-[#303566] text-xs font-semibold text-white transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <span>Upgrade Tier</span>
@@ -279,7 +281,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onBackToLandin
                   <div className="w-7 h-7 rounded-xl bg-[#6b45f6] flex items-center justify-center text-white font-bold text-xs">
                     A
                   </div>
-                  <span className="font-bold text-white text-sm font-display">Attentia Navigation</span>
+                  <span className="font-bold text-white text-sm font-display">Rewardly Navigation</span>
                 </div>
                 <button
                   onClick={() => setMobileMenuOpen(false)}
@@ -358,7 +360,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onBackToLandin
       {/* Footer / Decentralized Node Status */}
       <footer className="border-t border-[#181a33] bg-[#0b0c1a] py-4 px-4 sm:px-8 text-center sm:text-left text-xs text-[#5e6587] flex flex-col sm:flex-row items-center justify-between gap-2 mt-auto">
         <div className="flex items-center gap-2">
-          <span>Attentia Decentralized Proof-of-Attention Protocol</span>
+          <span>Rewardly Decentralized Proof-of-Attention Protocol</span>
           <span>•</span>
           <span className="font-mono text-[#71789c]">Node Latency: 22ms</span>
         </div>

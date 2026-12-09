@@ -19,14 +19,13 @@ class AppSetting(TimestampMixin, Base):
 
 
 class Network(enum.StrEnum):
-    trc20 = "TRC-20"
     erc20 = "ERC-20"
-    polygon = "POLYGON"
     mpesa = "MPESA"  # manual rail: KES via M-Pesa, confirmed/paid out by an admin
+    crypto = "CRYPTO"  # Paymento hosted gateway: USDT straight to the merchant wallet, confirmed by webhook
 
 
-# Supported asset per network (proposal §8)
-NETWORK_ASSET = {Network.trc20: "USDT", Network.erc20: "USDT", Network.polygon: "USDC", Network.mpesa: "USD"}
+# Supported asset per network
+NETWORK_ASSET = {Network.erc20: "USDT", Network.mpesa: "USD", Network.crypto: "USDT"}
 
 
 class DepositStatus(enum.StrEnum):
@@ -47,10 +46,12 @@ class Deposit(IdMixin, TimestampMixin, Base):
     asset: Mapped[str] = mapped_column(String(16))
     address: Mapped[str] = mapped_column(String(128), unique=True)
     derivation_index: Mapped[int] = mapped_column(Integer)
-    expected_amount: Mapped[Decimal] = mapped_column(Numeric(18, 6))
+    expected_amount: Mapped[Decimal] = mapped_column(Numeric(18, 6))  # package price + platform fee
+    fee_amount: Mapped[Decimal] = mapped_column(Numeric(18, 6), default=0, server_default="0")  # platform fee included above
     received_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
     tx_hash: Mapped[str | None] = mapped_column(String(128), unique=True)
     payer_phone: Mapped[str | None] = mapped_column(String(16))  # M-Pesa sender, for admin verification
+    payment_token: Mapped[str | None] = mapped_column(String(64), unique=True)  # Paymento payment token
     confirmations: Mapped[int] = mapped_column(Integer, default=0)
     required_confirmations: Mapped[int] = mapped_column(Integer)
     status: Mapped[DepositStatus] = mapped_column(

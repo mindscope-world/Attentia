@@ -52,7 +52,7 @@ export const ActivitiesTab: React.FC = () => {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `attentia_statement_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `rewardly_statement_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -266,7 +266,7 @@ export const ActivitiesTab: React.FC = () => {
 
             <div className="flex items-center justify-between">
               <a
-                href="https://tronscan.org"
+                href="https://etherscan.io"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-xs text-[#a488ff] hover:text-white flex items-center gap-1 font-semibold"

@@ -54,7 +54,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onScrollTo, onEnterD
             </div>
             <div className="flex flex-col">
               <span className="text-lg font-bold tracking-tight text-white flex items-center gap-1">
-                Attentia
+                Rewardly
                 <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#2a2350] text-[#c0abfd] font-medium border border-[#44387d]">
                   BETA
                 </span>

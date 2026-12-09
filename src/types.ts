@@ -56,7 +56,7 @@ export interface WithdrawalRecord {
   amount: number;
   fee: number;
   netAmount: number;
-  network: 'TRC-20' | 'ERC-20' | 'POLYGON';
+  network: 'ERC-20' | 'MPESA' | 'CRYPTO';
   address: string;
   requestedAt: string;
   status: 'submitted' | 'verifying' | 'dispatched' | 'completed' | 'rejected';
@@ -68,7 +68,7 @@ export interface WithdrawalRecord {
 export interface DepositRecord {
   id: string;
   amount: number;
-  network: 'TRC-20' | 'ERC-20' | 'POLYGON';
+  network: 'ERC-20' | 'MPESA' | 'CRYPTO';
   address: string;
   txHash: string;
   timestamp: string;
@@ -98,9 +98,7 @@ export interface UserProfile {
   kycLevel: string;
   twoFactorEnabled: boolean;
   walletWhitelist: {
-    trc20: string;
     erc20: string;
-    polygon: string;
   };
 }
 

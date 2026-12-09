@@ -118,8 +118,10 @@ def run() -> None:
                 s.add(Package(**p))
         s.flush()
 
-        def ensure_user(email, username, password, role, kyc, sync_password=False):
+        def ensure_user(email, username, password, role, kyc, sync_password=False, phone=None):
             u = s.scalar(select(User).where(or_(User.email == email, User.username == username)))
+            if u is not None and phone and not u.phone:
+                u.phone = phone
             if u is not None and sync_password:
                 # An explicitly configured admin password always wins over the stored one.
                 u.password_hash = hash_password(password)
@@ -128,7 +130,7 @@ def run() -> None:
                 u.ban_reason = None
             if u is None:
                 u = User(email=email, username=username, password_hash=hash_password(password), role=role,
-                         kyc_status=kyc, full_name=username.title())
+                         kyc_status=kyc, full_name=username.title(), phone=phone)
                 s.add(u)
                 s.flush()
             return u
@@ -151,7 +153,8 @@ def run() -> None:
         if admin_password:
             ensure_user(settings.seed_admin_email, settings.seed_admin_username, admin_password,
                         Role.admin, KycStatus.verified, sync_password=bool(settings.seed_admin_password))
-        participant = ensure_user("demo@attentia.dev", "demo", "demo-password", Role.participant, KycStatus.verified)
+        participant = ensure_user("demo@attentia.dev", "demo", "demo-password", Role.participant, KycStatus.verified,
+                                  phone="254712345678")
         ensure_user("advertiser@attentia.dev", "advertiser", "advertiser-password", Role.advertiser, KycStatus.verified)
 
         # Give the demo participant an active Growth package.

@@ -174,7 +174,7 @@ export default function App() {
               onExploreDemo={() => handleScrollTo('ad-interaction')}
             />
 
-            {/* 2. Statement / "What is Attentia?" & 3 Bento Cards */}
+            {/* 2. Statement / "What is Rewardly?" & 3 Bento Cards */}
             <StatementSection onExplore={() => handleScrollTo('how-it-works')} />
 
             {/* Institutional Partners Strip */}

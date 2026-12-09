@@ -148,9 +148,9 @@ async def test_budget_exhaustion_and_status_sync(client, admin, demo):
         r = await client.post("/auth/register", json={"email": f"p{n}@example.com", "password": "longpassword"})
         users.append({"Authorization": f"Bearer {r.json()['access_token']}"})
 
-    # Only the demo user has a package; others are refused.
+    # Users without a package are on the free trial (covered in test_security) and may start.
     r = await client.post("/interactions", json={"campaign_id": cid}, headers=users[1])
-    assert r.status_code == 403
+    assert r.status_code == 201
 
     it = (await client.post("/interactions", json={"campaign_id": cid}, headers=demo)).json()
     await asyncio.sleep(1.1)
@@ -172,9 +172,9 @@ async def test_deposit_flow_activates_package(client):
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
     pro = next(p for p in (await client.get("/packages")).json() if p["code"] == "pro")
 
-    d1 = (await client.post("/payments/deposits", json={"package_id": pro["id"], "network": "TRC-20"}, headers=h)).json()
-    d2 = (await client.post("/payments/deposits", json={"package_id": pro["id"], "network": "TRC-20"}, headers=h)).json()
-    assert d1["address"] != d2["address"] and d1["address"].startswith("T") and len(d1["address"]) == 34
+    d1 = (await client.post("/payments/deposits", json={"package_id": pro["id"], "network": "ERC-20"}, headers=h)).json()
+    d2 = (await client.post("/payments/deposits", json={"package_id": pro["id"], "network": "ERC-20"}, headers=h)).json()
+    assert d1["address"] != d2["address"] and d1["address"].startswith("0x") and len(d1["address"]) == 42
     assert d1["asset"] == "USDT" and d1["required_confirmations"] == 12
 
     r = await client.post(f"/payments/deposits/{d1['id']}/simulate", json={"amount": "500"}, headers=h)
@@ -185,7 +185,7 @@ async def test_deposit_flow_activates_package(client):
             s.commit()
     d = (await client.get(f"/payments/deposits/{d1['id']}", headers=h)).json()
     assert d["status"] == "confirmed" and d["confirmations"] == 12
-    assert d["explorer_url"].startswith("https://tronscan.org")
+    assert d["explorer_url"].startswith("https://etherscan.io")
 
     sub = (await client.get("/packages/subscription", headers=h)).json()
     assert sub["package"]["code"] == "pro" and sub["status"] == "active"
@@ -197,8 +197,8 @@ async def test_underpaid_deposit(client):
     r = await client.post("/auth/register", json={"email": "under@example.com", "password": "longpassword"})
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
     starter = next(p for p in (await client.get("/packages")).json() if p["code"] == "starter")
-    d = (await client.post("/payments/deposits", json={"package_id": starter["id"], "network": "POLYGON"}, headers=h)).json()
-    assert d["asset"] == "USDC"
+    d = (await client.post("/payments/deposits", json={"package_id": starter["id"], "network": "ERC-20"}, headers=h)).json()
+    assert d["asset"] == "USDT"
     await client.post(f"/payments/deposits/{d['id']}/simulate", json={"amount": "20"}, headers=h)
     for _ in range(3):
         with SyncSessionLocal() as s:
@@ -219,8 +219,10 @@ async def test_withdrawal_lifecycle(client, admin, demo):
         post(s, user_id=uid, entry_type=EntryType.adjustment, reference_type="test", reference_id=uuid.uuid4(),
              legs=[(LedgerAccount.rewards, Decimal("100"))])
         s.commit()
+    from conftest import make_withdrawable
+    make_withdrawable("demo")
 
-    addr = "0x" + "ab" * 20
+    addr = "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed"
     r = await client.post("/payments/withdrawals", json={"amount": "10", "network": "ERC-20", "address": addr}, headers=demo)
     assert r.status_code == 400 and "Minimum" in r.json()["detail"]
     r = await client.post("/payments/withdrawals", json={"amount": "30", "network": "ERC-20", "address": "bad"}, headers=demo)
@@ -251,7 +253,7 @@ async def test_withdrawal_lifecycle(client, admin, demo):
 async def test_withdrawal_requires_kyc(client):
     r = await client.post("/auth/register", json={"email": "nokyc@example.com", "password": "longpassword"})
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
-    r = await client.post("/payments/withdrawals", json={"amount": "30", "network": "ERC-20", "address": "0x" + "ab" * 20}, headers=h)
+    r = await client.post("/payments/withdrawals", json={"amount": "30", "network": "ERC-20", "address": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed"}, headers=h)
     assert r.status_code == 403
 
 

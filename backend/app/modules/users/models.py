@@ -32,6 +32,9 @@ class User(IdMixin, TimestampMixin, Base):
     kyc_status: Mapped[KycStatus] = mapped_column(
         Enum(KycStatus, name="kyc_status"), default=KycStatus.none
     )
+    # Mandatory contact number (254XXXXXXXXX). Used to pre-fill M-Pesa deposits and as the only
+    # number M-Pesa withdrawals are paid to.
+    phone: Mapped[str | None] = mapped_column(String(16), unique=True, index=True)
     two_factor_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # Set when an admin bans the account (is_active is also False). Cleared on unban.
