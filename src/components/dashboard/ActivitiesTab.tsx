@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { 
   Search, 
-  Download, 
   Filter, 
   CheckCircle2, 
   Clock, 
@@ -36,28 +35,6 @@ export const ActivitiesTab: React.FC = () => {
     return matchesType && matchesSearch;
   });
 
-  const handleExportCSV = () => {
-    const headers = ['ID', 'Title', 'Type', 'Amount', 'Status', 'Time', 'Details'];
-    const rows = filteredActivities.map(a => [
-      a.id,
-      `"${a.title.replace(/"/g, '""')}"`,
-      a.type,
-      `"${a.amount}"`,
-      a.status,
-      `"${a.time}"`,
-      `"${(a.details || '').replace(/"/g, '""')}"`,
-    ]);
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `rewardly_statement_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
   return (
     <div className="space-y-8 animate-fade-in">
       {/* Top Header */}
@@ -71,13 +48,6 @@ export const ActivitiesTab: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={handleExportCSV}
-          className="px-4 py-2.5 rounded-xl bg-[#1d203b] hover:bg-[#282c52] text-xs font-semibold text-white border border-[#2e335b] transition-all flex items-center gap-2 cursor-pointer w-fit"
-        >
-          <Download className="w-3.5 h-3.5 text-[#a488ff]" />
-          <span>Export CSV Statement</span>
-        </button>
       </div>
 
       {/* KPI Summary Strip */}

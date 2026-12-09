@@ -155,14 +155,15 @@ def run() -> None:
                         Role.admin, KycStatus.verified, sync_password=bool(settings.seed_admin_password))
         participant = ensure_user("demo@attentia.dev", "demo", "demo-password", Role.participant, KycStatus.verified,
                                   phone="254712345678")
+        ensure_user("test@attentia.dev", "test", "test-password", Role.participant, KycStatus.verified,
+                    phone="254700000999")
         ensure_user("advertiser@attentia.dev", "advertiser", "advertiser-password", Role.advertiser, KycStatus.verified)
 
-        # Give the demo participant an active Growth package.
-        growth = s.scalar(select(Package).where(Package.code == "growth"))
-        if not s.scalar(select(Subscription.id).where(Subscription.user_id == participant.id)):
-            now = datetime.now(UTC)
-            s.add(Subscription(user_id=participant.id, package_id=growth.id, status=SubscriptionStatus.active,
-                               activated_at=now, expires_at=now + timedelta(days=growth.duration_days)))
+        # The demo participant starts like any new user: no package, so only the 3-ad free trial applies
+        # until a package is bought (the demo's old seeded Growth package is cancelled).
+        for old in s.scalars(select(Subscription).where(Subscription.user_id == participant.id,
+                                                        Subscription.status == SubscriptionStatus.active)):
+            old.status = SubscriptionStatus.cancelled
 
         for c in s.scalars(select(Campaign).where(Campaign.name.in_(LEGACY_DEMO_NAMES), Campaign.asset_id.is_(None),
                                                   Campaign.status == CampaignStatus.active)):

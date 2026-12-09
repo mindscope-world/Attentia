@@ -9,6 +9,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     env: str = "development"
+    # Comma-separated usernames that may switch to any package without paying (development/testing only;
+    # ignored when ENV=production).
+    instant_package_usernames: str = "test"
     api_prefix: str = "/api/v1"
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:8080"]
 
@@ -71,6 +74,9 @@ class Settings(BaseSettings):
     # Free trial and withdrawal gate
     trial_ads: int = 3  # ads an unsubscribed user may watch (and earn from) in total
     withdraw_min_ads: int = 3  # ads to complete under an active package before the first withdrawal
+    # Defaults of the withdrawal gate; admins override them in the admin panel (app settings).
+    referral_min_invites: int = 3  # friends that must have signed up with the user's referral code
+    referral_min_depositors: int = 2  # of those, how many must have made a confirmed deposit
 
     # Rewards
     platform_fee_pct: Decimal = Decimal("0")

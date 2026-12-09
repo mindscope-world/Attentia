@@ -1,8 +1,10 @@
 import enum
+import secrets
+import uuid
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, String
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, IdMixin, TimestampMixin
@@ -21,6 +23,10 @@ class KycStatus(enum.StrEnum):
     rejected = "rejected"
 
 
+def new_referral_code() -> str:
+    return secrets.token_hex(5).upper()  # 10 chars, e.g. 9F3A1C07BE
+
+
 class User(IdMixin, TimestampMixin, Base):
     __tablename__ = "users"
 
@@ -35,6 +41,9 @@ class User(IdMixin, TimestampMixin, Base):
     # Mandatory contact number (254XXXXXXXXX). Used to pre-fill M-Pesa deposits and as the only
     # number M-Pesa withdrawals are paid to.
     phone: Mapped[str | None] = mapped_column(String(16), unique=True, index=True)
+    # Shared with friends; the account that signed up with it is their referrer.
+    referral_code: Mapped[str] = mapped_column(String(16), unique=True, index=True, default=new_referral_code)
+    referred_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     two_factor_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # Set when an admin bans the account (is_active is also False). Cleared on unban.

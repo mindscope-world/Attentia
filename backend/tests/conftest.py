@@ -84,8 +84,33 @@ async def login(client, identifier, password) -> dict[str, str]:
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
+def give_demo_package(code: str = "growth") -> None:
+    """The demo account starts without a package (free trial only); most tests need one."""
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import select as _select
+
+    from app.modules.packages.models import Package, Subscription, SubscriptionStatus
+    from app.modules.users.models import User
+
+    with SyncSessionLocal() as s:
+        uid = s.scalar(_select(User.id).where(User.username == "demo"))
+        pkg = s.scalar(_select(Package).where(Package.code == code))
+        now = datetime.now(UTC)
+        s.add(Subscription(user_id=uid, package_id=pkg.id, status=SubscriptionStatus.active, activated_at=now,
+                           expires_at=now + timedelta(days=pkg.duration_days)))
+        s.commit()
+
+
 @pytest.fixture
 async def demo(client):
+    give_demo_package()
+    return await login(client, "demo", "demo-password")
+
+
+@pytest.fixture
+async def demo_trial(client):
+    """The demo account as seeded: no package."""
     return await login(client, "demo", "demo-password")
 
 
@@ -99,8 +124,8 @@ async def advertiser(client):
     return await login(client, "advertiser", "advertiser-password")
 
 
-def make_withdrawable(username: str, ads: int = 3) -> None:
-    """Give a user the verified ads a withdrawal needs (the rule: watch ads with your package first)."""
+def make_withdrawable(username: str, ads: int = 3, invites: int = 3, depositors: int = 2) -> None:
+    """Give a user what a withdrawal needs: verified ads, invited friends and friends who deposited."""
     import uuid as _uuid
     from datetime import UTC, datetime, timedelta
 
@@ -117,4 +142,25 @@ def make_withdrawable(username: str, ads: int = 3) -> None:
         for i in range(ads):
             s.add(Interaction(user_id=uid, campaign_id=cid, day=(now - timedelta(days=i + 1)).date(), status=InteractionStatus.verified,
                               started_at=now, required_seconds=1, verified_at=now, events=[]))
+        add_referrals(s, uid, invites, depositors)
         s.commit()
+
+
+def add_referrals(s, referrer_id, invites: int, depositors: int) -> None:
+    import secrets
+    import uuid as _uuid
+    from datetime import UTC, datetime, timedelta
+
+    from app.modules.payments.models import Deposit, DepositStatus, Network
+    from app.modules.users.models import User
+
+    for i in range(invites):
+        u = User(email=f"inv{secrets.token_hex(4)}@example.com", username=f"inv{secrets.token_hex(4)}", password_hash="x",
+                 phone="25470" + "".join(secrets.choice("0123456789") for _ in range(7)), referred_by_id=referrer_id)
+        s.add(u)
+        s.flush()
+        if i < depositors:
+            s.add(Deposit(user_id=u.id, network=Network.mpesa, asset="USD", address=f"RWD-{_uuid.uuid4().hex[:8]}",
+                          derivation_index=10_000 + secrets.randbelow(10**6), expected_amount=25, fee_amount=0,
+                          required_confirmations=1, status=DepositStatus.confirmed,
+                          expires_at=datetime.now(UTC) + timedelta(days=1)))

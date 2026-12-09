@@ -6,7 +6,6 @@ import {
   DashboardTask,
   WithdrawalRecord,
   DepositRecord,
-  ReferralUser,
   ActivityItem,
 } from '../types';
 import {
@@ -32,7 +31,6 @@ import {
   rewardsApi,
 } from '../lib/api';
 import { useAuth } from './AuthContext';
-import { REFERRAL_PREVIEW, REFERRAL_PREVIEW_BONUS } from '../data/referrals';
 
 // Everything on the participant dashboard comes from the API (/campaigns/feed, /interactions,
 // /rewards, /payments, /packages, /analytics). The server verifies tasks and credits rewards;
@@ -69,7 +67,6 @@ interface DashboardContextType {
   availableBalance: number;
   todayEarned: number;
   pendingWithdrawal: number;
-  totalReferralBonus: number;
   totalEarnedAllTime: number;
   completedToday: number;
   dailyTotalQuota: number;
@@ -95,7 +92,6 @@ interface DashboardContextType {
   /** True when the API runs in development, where deposits can be simulated. */
   canSimulateDeposits: boolean;
 
-  referrals: ReferralUser[];
   referralCode: string;
   referralLink: string;
 
@@ -477,7 +473,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [userId],
   );
 
-  const referralCode = user ? `${user.username.toUpperCase()}-${user.id.slice(0, 4).toUpperCase()}` : '';
+  const referralCode = user?.referral_code ?? '';
   const referralLink = referralCode ? `${window.location.origin}/?ref=${referralCode}` : '';
 
   const value: DashboardContextType = {
@@ -490,7 +486,6 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     availableBalance: num(balances?.available),
     todayEarned,
     pendingWithdrawal: num(balances?.pending_withdrawal),
-    totalReferralBonus: REFERRAL_PREVIEW_BONUS,
     totalEarnedAllTime: num(balances?.total_earned),
     completedToday: feed?.completed_today ?? 0,
     dailyTotalQuota: feed?.daily_quota ?? 0,
@@ -508,7 +503,6 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     pendingDeposit,
     packages,
     canSimulateDeposits,
-    referrals: REFERRAL_PREVIEW,
     referralCode,
     referralLink,
     startTask,

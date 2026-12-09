@@ -160,7 +160,15 @@ export interface PackageUpdate {
   is_active?: boolean;
 }
 
+export interface WithdrawalRules {
+  min_invites: number;
+  min_depositors: number;
+  min_ads: number;
+}
+
 export const adminApi = {
+  withdrawalRules: () => api.get<WithdrawalRules>('/payments/admin/withdrawal-rules'),
+  setWithdrawalRules: (body: WithdrawalRules) => api.put<WithdrawalRules>('/payments/admin/withdrawal-rules', body),
   fees: () => api.get<ApiFees>('/payments/admin/fees'),
   setFees: (body: { deposit_fee_pct: string; withdrawal_fee_pct: string | null }) => api.put<ApiFees>('/payments/admin/fees', body),
   packages: () => api.get<ApiPackageFull[]>('/packages?include_inactive=true'),

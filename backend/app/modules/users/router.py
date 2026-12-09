@@ -1,6 +1,8 @@
 import uuid
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, status
+from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.core.phone import normalise_phone
@@ -31,6 +33,11 @@ def _token_for(user: User) -> TokenOut:
 
 @auth_router.post("/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
 async def register(body: RegisterIn, session: DbSession) -> TokenOut:
+    referrer_id = None
+    if body.referral_code and body.referral_code.strip():
+        referrer_id = await session.scalar(select(User.id).where(User.referral_code == body.referral_code.strip().upper()))
+        if referrer_id is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That referral code does not exist. Check it, or leave it empty.")
     try:
         user = await create_user(
             session,
@@ -39,6 +46,7 @@ async def register(body: RegisterIn, session: DbSession) -> TokenOut:
             username=body.username,
             full_name=body.full_name,
             phone=body.phone,
+            referred_by_id=referrer_id,
         )
     except UserExistsError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e))
@@ -62,6 +70,45 @@ async def login(body: LoginIn, session: DbSession) -> TokenOut:
 @users_router.get("/me", response_model=UserOut)
 async def me(user: CurrentUser) -> User:
     return user
+
+
+class MemberOut(BaseModel):
+    name: str  # masked: members' privacy is kept
+    level: int  # 1 = invited by you, 2/3 = invited by your invitees
+    joined: datetime
+    tier: str | None  # active package, if any
+    tasks_today: int
+    deposited: bool
+
+
+class ReferralsOut(BaseModel):
+    code: str
+    invited: int  # level 1
+    depositors: int  # level 1 with a confirmed deposit
+    invites_required: int
+    depositors_required: int
+    extended: int  # levels 2 and 3
+    active_today: int  # members who verified a task today
+    members: list[MemberOut]
+
+
+@users_router.get("/me/referrals", response_model=ReferralsOut)
+async def my_referrals(user: CurrentUser, session: DbSession) -> ReferralsOut:
+    """Who is in this user's network (real data), and progress toward the withdrawal requirement."""
+    from app.modules.payments import service as pay
+
+    rules, members = await session.run_sync(lambda s: (pay.get_rules(s), pay.referral_network(s, user.id)))
+    direct = [m for m in members if m["level"] == 1]
+    return ReferralsOut(
+        code=user.referral_code,
+        invited=len(direct),
+        depositors=sum(1 for m in direct if m["deposited"]),
+        invites_required=rules.min_invites,
+        depositors_required=rules.min_depositors,
+        extended=sum(1 for m in members if m["level"] > 1),
+        active_today=sum(1 for m in members if m["tasks_today"] > 0),
+        members=[MemberOut(**m) for m in members],
+    )
 
 
 @users_router.patch("/me", response_model=UserOut)

@@ -59,10 +59,11 @@ async def test_withdrawal_rejects_fake_destinations_and_missing_ads(client, demo
     await _fund("demo")
     w = lambda **kw: client.post("/payments/withdrawals", json={"amount": "40", **kw}, headers=demo)  # noqa: E731
 
-    # a package alone is not enough: ads must be watched with it
+    # a package alone is not enough: ads must be watched with it (referrals already met here)
+    make_withdrawable("demo", ads=0)
     r = await w(network="ERC-20", address=GOOD)
     assert r.status_code == 403 and "more ad" in r.json()["detail"]
-    make_withdrawable("demo")
+    make_withdrawable("demo", invites=0, depositors=0)
 
     r = await w(network="ERC-20", address="TJRyWwFs9wTFGZg3JbrVriFbNfCug5tDeC")
     assert r.status_code == 400 and "TRON" in r.json()["detail"]
@@ -100,3 +101,96 @@ async def test_free_trial_three_ads_then_subscribe(client, admin):
     assert feed["trial"] is False and feed["remaining_quota"] == 0
     w = await client.post("/payments/withdrawals", json={"amount": "1", "network": "ERC-20", "address": GOOD}, headers=h)
     assert w.status_code == 403
+
+
+async def test_referral_gate_and_admin_rules(client, admin, demo):
+    from conftest import add_referrals
+    from app.core.db import SyncSessionLocal
+    from app.modules.users.models import User
+    from sqlalchemy import select
+
+    await _fund("demo")
+    make_withdrawable("demo", invites=0, depositors=0)  # ads only
+    body = {"amount": "40", "network": "MPESA", "address": "0712 345 678"}
+
+    r = await client.post("/payments/withdrawals", json=body, headers=demo)
+    assert r.status_code == 403 and "Invite 3 friends" in r.json()["detail"]
+    e = (await client.get("/payments/withdrawal-eligibility", headers=demo)).json()
+    assert e["invites_required"] == 3 and e["depositors_required"] == 2
+
+    with SyncSessionLocal() as s:
+        uid = s.scalar(select(User.id).where(User.username == "demo"))
+        add_referrals(s, uid, invites=3, depositors=1)  # 3 invited but only 1 deposited
+        s.commit()
+    r = await client.post("/payments/withdrawals", json=body, headers=demo)
+    assert r.status_code == 403 and "must make a deposit" in r.json()["detail"]
+    prog = (await client.get("/users/me/referrals", headers=demo)).json()
+    assert prog["invited"] == 3 and prog["depositors"] == 1 and all(i["name"].endswith("***") for i in prog["members"])
+
+    with SyncSessionLocal() as s:
+        add_referrals(s, uid, invites=0, depositors=0)
+        from app.modules.users.models import User as U
+        # one more depositing friend
+        add_referrals(s, uid, invites=1, depositors=1)
+        s.commit()
+    assert (await client.post("/payments/withdrawals", json=body, headers=demo)).status_code == 201
+
+    # only admins edit the rules; they are validated and take effect immediately
+    assert (await client.put("/payments/admin/withdrawal-rules", json={"min_invites": 5, "min_depositors": 3, "min_ads": 3}, headers=demo)).status_code == 403
+    assert (await client.put("/payments/admin/withdrawal-rules", json={"min_invites": 1, "min_depositors": 2, "min_ads": 3}, headers=admin)).status_code == 422
+    ok = await client.put("/payments/admin/withdrawal-rules", json={"min_invites": 10, "min_depositors": 4, "min_ads": 3}, headers=admin)
+    assert ok.status_code == 200 and (await client.get("/payments/admin/withdrawal-rules", headers=admin)).json()["min_invites"] == 10
+    e = (await client.get("/payments/withdrawal-eligibility", headers=demo)).json()
+    assert e["allowed"] is False and any("Invite 10" in x for x in e["reasons"])
+
+
+async def test_signup_with_referral_code(client):
+    a = await client.post("/auth/register", json={"email": "ref-a@example.com", "password": "longpassword"})
+    code = a.json()["user"]["referral_code"]
+    assert code and len(code) == 10
+    assert (await client.post("/auth/register", json={"email": "ref-b@example.com", "password": "longpassword", "referral_code": "NOPE123456"})).status_code == 422
+    b = await client.post("/auth/register", json={"email": "ref-b@example.com", "password": "longpassword", "referral_code": code.lower()})
+    assert b.status_code == 201
+    h = {"Authorization": f"Bearer {a.json()['access_token']}"}
+    prog = (await client.get("/users/me/referrals", headers=h)).json()
+    assert prog["invited"] == 1 and prog["depositors"] == 0 and prog["code"] == code
+
+
+async def test_demo_account_is_limited_to_three_ads(client, admin, demo_trial):
+    cids = [await _quick_campaign(client, admin, name=f"Demo {i}") for i in range(5)]
+    feed = (await client.get("/campaigns/feed", headers=demo_trial)).json()
+    assert feed["trial"] is True and feed["daily_quota"] == 3 and feed["package"] is None
+
+    # opening several at once cannot be used to watch more than three
+    opened = []
+    for cid in cids:
+        r = await client.post("/interactions", json={"campaign_id": cid}, headers=demo_trial)
+        opened.append(r.status_code)
+    assert opened == [201, 201, 201, 403, 403]
+
+    # and after three are completed nothing more can be started
+    ids = [i["id"] for i in (await client.get("/interactions", headers=demo_trial)).json() if i["status"] == "started"]
+    await asyncio.sleep(1.1)
+    for iid in ids:
+        assert (await client.post(f"/interactions/{iid}/submit", json={"rating": 5, "answer": "A phone"}, headers=demo_trial)).json()["status"] == "verified"
+    assert (await client.post("/interactions", json={"campaign_id": cids[3]}, headers=demo_trial)).status_code == 403
+
+
+async def test_test_account_activates_package_without_paying_others_cannot(client, demo_trial):
+    from app.core.config import settings
+
+
+    pkgs = (await client.get("/packages")).json()
+    growth = next(p for p in pkgs if p["code"] == "growth")
+    # an ordinary account is refused
+    assert (await client.post(f"/packages/{growth['id']}/activate", json={}, headers=demo_trial)).status_code == 403
+    # the demo account becomes a "test" account only through config
+    settings.instant_package_usernames = "demo"
+    try:
+        r = await client.post(f"/packages/{growth['id']}/activate", json={}, headers=demo_trial)
+        assert r.status_code == 200 and r.json()["package"]["code"] == "growth" and r.json()["status"] == "active"
+        settings.env = "production"
+        assert (await client.post(f"/packages/{growth['id']}/activate", json={}, headers=demo_trial)).status_code == 403
+    finally:
+        settings.instant_package_usernames = "test"
+        settings.env = "development"

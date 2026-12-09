@@ -67,6 +67,34 @@ export const AdminPackages: React.FC<{ notify: (msg: string, error?: boolean) =>
 
   const [fees, setFeesState] = useState({ deposit: '0', withdrawal: '' });
   const [savingFees, setSavingFees] = useState(false);
+  const [rules, setRules] = useState({ min_invites: '3', min_depositors: '2', min_ads: '3' });
+  const [savingRules, setSavingRules] = useState(false);
+  useEffect(() => {
+    adminApi
+      .withdrawalRules()
+      .then((r) => setRules({ min_invites: String(r.min_invites), min_depositors: String(r.min_depositors), min_ads: String(r.min_ads) }))
+      .catch((e) => notify(errMsg(e), true));
+  }, [notify]);
+  const saveRules = async () => {
+    const body = { min_invites: Number(rules.min_invites), min_depositors: Number(rules.min_depositors), min_ads: Number(rules.min_ads) };
+    if (Object.values(body).some((n) => !Number.isInteger(n) || n < 0)) {
+      notify('Enter whole numbers (0 or more).', true);
+      return;
+    }
+    if (body.min_depositors > body.min_invites) {
+      notify('Friends who deposited cannot exceed friends invited.', true);
+      return;
+    }
+    setSavingRules(true);
+    try {
+      await adminApi.setWithdrawalRules(body);
+      notify('Withdrawal requirements updated.');
+    } catch (e) {
+      notify(errMsg(e), true);
+    } finally {
+      setSavingRules(false);
+    }
+  };
   useEffect(() => {
     adminApi
       .fees()
@@ -94,6 +122,25 @@ export const AdminPackages: React.FC<{ notify: (msg: string, error?: boolean) =>
 
   return (
     <div className="space-y-4">
+      <Card title="Withdrawal requirements (all users)">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+          <Field label="Friends invited">
+            <input className={inputCls} type="number" min="0" step="1" value={rules.min_invites} onChange={(e) => setRules((r) => ({ ...r, min_invites: e.target.value }))} />
+          </Field>
+          <Field label="…of whom deposited">
+            <input className={inputCls} type="number" min="0" step="1" value={rules.min_depositors} onChange={(e) => setRules((r) => ({ ...r, min_depositors: e.target.value }))} />
+          </Field>
+          <Field label="Ads watched with a package">
+            <input className={inputCls} type="number" min="0" step="1" value={rules.min_ads} onChange={(e) => setRules((r) => ({ ...r, min_ads: e.target.value }))} />
+          </Field>
+          <Btn variant="primary" disabled={savingRules} onClick={saveRules}>{savingRules ? 'Saving…' : 'Save requirements'}</Btn>
+        </div>
+        <p className="text-[11px] text-[#71789c] mt-3">
+          A user can only withdraw once they have invited this many friends (signed up with their referral code), enough of those friends have a confirmed deposit, and they have
+          watched the ads. Set a value to 0 to switch that requirement off. Takes effect immediately for everyone.
+        </p>
+      </Card>
+
       <Card title="Platform fees">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
           <Field label="Deposit fee (% on top of the package price)">

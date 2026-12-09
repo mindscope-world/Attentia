@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   CheckCircle2, 
@@ -23,6 +24,7 @@ const EVENT_FLUSH_MS = 2500;
 const PROGRESS_EVENT_MIN_GAP_MS = 1000;
 
 export const TasksTab: React.FC = () => {
+  const navigate = useNavigate();
   const { 
     tasks, 
     completedToday, 
@@ -36,7 +38,6 @@ export const TasksTab: React.FC = () => {
     hasActivePackage,
     isLoading,
     loadError,
-    setActiveTab,
   } = useDashboard();
 
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -258,7 +259,7 @@ export const TasksTab: React.FC = () => {
             package and watch more ads with it.
           </span>
           <button
-            onClick={() => setActiveTab('deposits-withdrawals')}
+            onClick={() => navigate('/dashboard/deposits-withdrawals?view=deposit')}
             className="px-3 py-1.5 rounded-lg bg-emerald-900/50 hover:bg-emerald-800/60 border border-emerald-700/50 font-bold cursor-pointer"
           >
             Choose a package
@@ -269,7 +270,7 @@ export const TasksTab: React.FC = () => {
         <div className="rounded-2xl bg-amber-950/30 border border-amber-800/50 p-4 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-3">
           <span>Your free trial is over. Subscribe to a participation package to keep earning rewards from tasks.</span>
           <button
-            onClick={() => setActiveTab('deposits-withdrawals')}
+            onClick={() => navigate('/dashboard/deposits-withdrawals?view=deposit')}
             className="px-3 py-1.5 rounded-lg bg-amber-900/50 hover:bg-amber-800/60 border border-amber-700/50 font-bold cursor-pointer"
           >
             Choose a package

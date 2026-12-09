@@ -350,13 +350,50 @@ class EligibilityOut(BaseModel):
     allowed: bool
     reasons: list[str]
     ads_required: int
+    invites_required: int = 0
+    depositors_required: int = 0
 
 
 @router.get("/withdrawal-eligibility", response_model=EligibilityOut)
 async def withdrawal_eligibility(user: CurrentUser, session: DbSession):
     """Why this user can or cannot withdraw right now (shown on the withdraw page)."""
     reasons = await session.run_sync(lambda s: service.withdrawal_blockers(s, s.merge(user)))
-    return EligibilityOut(allowed=not reasons, reasons=reasons, ads_required=settings.withdraw_min_ads)
+    rules = await session.run_sync(service.get_rules)
+    return EligibilityOut(
+        allowed=not reasons,
+        reasons=reasons,
+        ads_required=rules.min_ads,
+        invites_required=rules.min_invites,
+        depositors_required=rules.min_depositors,
+    )
+
+
+class RulesModel(BaseModel):
+    min_invites: int = Field(ge=0, le=100, description="Friends that must have signed up with the user's referral code")
+    min_depositors: int = Field(ge=0, le=100, description="Of those, how many must have made a confirmed deposit")
+    min_ads: int = Field(ge=0, le=1000, description="Ads to watch with an active package before withdrawing")
+
+
+@router.get("/admin/withdrawal-rules", response_model=RulesModel)
+async def get_withdrawal_rules(_: AdminUser, session: DbSession):
+    r = await session.run_sync(service.get_rules)
+    return RulesModel(min_invites=r.min_invites, min_depositors=r.min_depositors, min_ads=r.min_ads)
+
+
+@router.put("/admin/withdrawal-rules", response_model=RulesModel)
+async def set_withdrawal_rules(body: RulesModel, _: AdminUser, session: DbSession):
+    """Requirements every user must meet before withdrawing (0 switches a requirement off)."""
+    if body.min_depositors > body.min_invites:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Depositors required cannot exceed invites required")
+    for field, (key, _default) in service.RULE_KEYS.items():
+        row = await session.get(AppSetting, key)
+        value = str(getattr(body, field))
+        if row is None:
+            session.add(AppSetting(key=key, value=value))
+        else:
+            row.value = value
+    await session.commit()
+    return body
 
 
 @router.get("/withdrawals", response_model=list[WithdrawalOut])

@@ -17,7 +17,7 @@ import {
 import { useDashboard } from '../../context/DashboardContext';
 import { useAuth } from '../../context/AuthContext';
 import { useSearchParams } from 'react-router';
-import { ApiDeposit, ApiEligibility, ApiMpesaInfo, ApiNetwork, paymentsApi } from '../../lib/api';
+import { ApiDeposit, ApiEligibility, ApiMpesaInfo, ApiNetwork, packagesApi, paymentsApi } from '../../lib/api';
 import { checkErc20Address, toLocalPhone } from '../../lib/phone';
 
 export const DepositsWithdrawalsTab: React.FC = () => {
@@ -38,6 +38,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
     depositFeeRate,
     hasActivePackage,
     refresh,
+    setNotification,
   } = useDashboard();
 
   const [mpesa, setMpesa] = useState<ApiMpesaInfo | null>(null);
@@ -92,9 +93,9 @@ export const DepositsWithdrawalsTab: React.FC = () => {
     paymentsApi.eligibility().then(setEligibility).catch(() => setEligibility(null));
   }, [withdrawals.length, availableBalance, hasActivePackage]);
   const isDemoUser = user?.username === 'demo';
-  const cryptoWithdrawAllowed = !isDemoUser; // USDT payouts are open to every package
+  const cryptoWithdrawAllowed = true; // USDT payouts are open to every account
   const selectedPackage = packages.find((p) => p.id === depositPackageId);
-  const cryptoDepositAllowed = !isDemoUser; // USDT via the Paymento checkout, open to every package
+  const cryptoDepositAllowed = true; // USDT via the Paymento checkout, open to every account
 
   useEffect(() => {
     if (!cryptoWithdrawAllowed && withdrawNetwork !== 'MPESA') {
@@ -221,6 +222,25 @@ export const DepositsWithdrawalsTab: React.FC = () => {
     }
   }, [pendingDeposit]);
 
+  // Test accounts can take a package without paying (the server enforces who and never in production).
+  const [instantAccess, setInstantAccess] = useState(false);
+  useEffect(() => {
+    packagesApi.instantAccess().then((r) => setInstantAccess(r.enabled)).catch(() => setInstantAccess(false));
+  }, []);
+  const handleInstantActivate = async () => {
+    setDepositBusy(true);
+    setDepositError(null);
+    try {
+      await packagesApi.activatePackage(depositPackageId);
+      await refresh();
+      setNotification('Package activated. You can start earning now.');
+    } catch (e) {
+      setDepositError(e instanceof Error ? e.message : 'Could not activate the package.');
+    } finally {
+      setDepositBusy(false);
+    }
+  };
+
   const handleCreateDeposit = async () => {
     setDepositBusy(true);
     setDepositError(null);
@@ -338,6 +358,11 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                       Choose a package
                     </button>
                   )}
+                  {eligibility!.reasons.some((r) => r.startsWith('Invite') || r.startsWith('At least')) && (
+                    <button type="button" onClick={() => setActiveTab('network')} className="px-3 py-1.5 rounded-lg bg-amber-900/50 border border-amber-700/50 font-bold cursor-pointer">
+                      Invite friends
+                    </button>
+                  )}
                   {hasActivePackage && (
                     <button type="button" onClick={() => setActiveTab('tasks')} className="px-3 py-1.5 rounded-lg bg-amber-900/50 border border-amber-700/50 font-bold cursor-pointer">
                       Watch ads
@@ -383,7 +408,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                 <div className="grid grid-cols-2 gap-2">
                   {[
                     { id: 'MPESA', label: 'M-Pesa (KES)', sub: 'Admin approval' },
-                    { id: 'ERC-20', label: 'Ethereum (ERC-20)', sub: '~10 min dispatch' },
+                    { id: 'ERC-20', label: 'Crypto (USDT)', sub: 'Ethereum ERC-20 · admin approval' },
                   ].filter((net) => net.id === 'MPESA' || cryptoWithdrawAllowed).map((net) => (
                     <button
                       key={net.id}
@@ -720,23 +745,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                     {copiedAddress ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedAddress ? 'Copied to Clipboard!' : 'Copy Deposit Address'}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowQr(!showQr)}
-                    className="py-2 px-4 rounded-lg bg-[#1e203c] hover:bg-[#2b2e54] text-xs font-semibold text-white border border-[#31355c] transition-colors flex items-center gap-2 cursor-pointer"
-                  >
-                    <QrCode className="w-3.5 h-3.5 text-[#9a7ffd]" />
-                    <span>{showQr ? 'Hide QR' : 'Show QR'}</span>
-                  </button>
                 </div>
-                {showQr && (
-                  <div className="p-4 bg-white rounded-2xl text-center max-w-[190px] mx-auto animate-fade-in">
-                    <div className="w-32 h-32 mx-auto bg-neutral-900 flex items-center justify-center rounded-xl p-2 text-white text-[10px] font-mono text-center">
-                      [QR: {pendingDeposit.network}]
-                    </div>
-                    <span className="text-[10px] text-neutral-600 block mt-2 font-mono">Scan via Mobile Wallet</span>
-                  </div>
-                )}
                 <p className="text-[11px] text-[#71789c]">
                   This address expires {new Date(pendingDeposit.expires_at).toLocaleString()}. Status refreshes automatically.
                 </p>
@@ -805,7 +814,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                 <div>
                   <label className="text-xs font-semibold text-[#8f96b9] block mb-2">Select payment method:</label>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {([['MPESA', 'KES · Send to our number'], ['CRYPTO', 'USDT · Pay on secure checkout']] as const).filter(([net]) => net === 'MPESA' || cryptoDepositAllowed).map(([net, sub]) => (
+                    {([['MPESA', 'KES · Pochi La Biashara'], ['CRYPTO', 'USDT · Pay on secure checkout']] as const).filter(([net]) => net === 'MPESA' || cryptoDepositAllowed).map(([net, sub]) => (
                       <button
                         key={net}
                         type="button"
@@ -823,6 +832,16 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                   </div>
                 </div>
 
+                {instantAccess && (
+                  <button
+                    type="button"
+                    onClick={handleInstantActivate}
+                    disabled={depositBusy || !depositPackageId}
+                    className="w-full py-3.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold tracking-wide transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    <span>Activate this package now (test account, no payment)</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleCreateDeposit}

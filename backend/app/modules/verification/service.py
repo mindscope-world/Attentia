@@ -7,7 +7,7 @@ small tolerance). Seeking forward or replaying an old position earns nothing.
 
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Literal
 
@@ -124,6 +124,20 @@ def start(
         if existing.status == InteractionStatus.started:
             return existing  # resume the same attempt
         raise VerificationError("You have already completed this task today", 409)
+
+    if trial:
+        # Trial ads in progress count too, so several ads cannot be opened at once to watch more than the allowance.
+        recent = datetime.now(UTC) - timedelta(minutes=30)
+        open_or_done = session.scalar(
+            select(func.count(Interaction.id)).where(
+                Interaction.user_id == user_id,
+                Interaction.trial.is_(True),
+                (Interaction.status == InteractionStatus.verified)
+                | ((Interaction.status == InteractionStatus.started) & (Interaction.started_at >= recent)),
+            )
+        )
+        if int(open_or_done or 0) >= settings.trial_ads:
+            raise VerificationError(f"Free trial: you can watch {settings.trial_ads} ads in total. Finish the ones you opened or subscribe to continue", 403)
 
     campaign_today = session.scalar(
         select(func.count(Interaction.id)).where(
