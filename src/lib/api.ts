@@ -80,9 +80,11 @@ export interface ApiUser {
   username: string;
   full_name: string | null;
   phone: string | null;
+  referral_code?: string | null;
   role: Role;
   kyc_status: 'none' | 'pending' | 'verified' | 'rejected';
   two_factor_enabled: boolean;
+  sandbox_slot?: string | null;
   created_at: string;
 }
 
@@ -105,8 +107,8 @@ export interface ApiPackage {
 export const authApi = {
   login: (identifier: string, password: string) =>
     api.post<TokenResponse>('/auth/login', { identifier, password }),
-  register: (email: string, password: string, phone: string) =>
-    api.post<TokenResponse>('/auth/register', { email, password, phone }),
+  register: (email: string, password: string, phone: string, referral_code?: string) =>
+    api.post<TokenResponse>('/auth/register', { email, password, phone, referral_code: referral_code?.trim() || undefined }),
   me: () => api.get<ApiUser>('/users/me'),
 };
 
@@ -196,6 +198,7 @@ export interface ApiBalances {
   total_earned: string;
   withdrawn: string;
   deposits: string;
+  referral: string;
   accounts: Record<string, string>;
 }
 
@@ -314,6 +317,19 @@ export interface ApiEligibility {
   allowed: boolean;
   reasons: string[];
   ads_required: number;
+  invites_required: number;
+  depositors_required: number;
+}
+
+export interface ApiReferrals {
+  code: string;
+  invited: number;
+  depositors: number;
+  invites_required: number;
+  depositors_required: number;
+  extended: number;
+  active_today: number;
+  members: { name: string; level: number; joined: string; tier: string | null; tasks_today: number; deposited: boolean }[];
 }
 
 export const paymentsApi = {
@@ -335,6 +351,21 @@ export const paymentsApi = {
 
 export const analyticsApi = {
   me: () => api.get<ApiParticipantAnalytics>('/analytics/me'),
+};
+
+export interface ApiSandbox {
+  enabled: boolean;
+  slots: { slot: string; name: string; balance: string; ads: number; active: boolean }[];
+}
+
+export const sandboxApi = {
+  get: () => api.get<ApiSandbox>('/users/me/sandbox'),
+  switchTo: (slot: string) => api.post<TokenResponse>('/users/me/sandbox/switch', { slot }),
+  reset: () => api.post<TokenResponse>('/users/me/sandbox/reset', {}),
+};
+
+export const referralsApi = {
+  mine: () => api.get<ApiReferrals>('/users/me/referrals'),
 };
 
 export const profileApi = {

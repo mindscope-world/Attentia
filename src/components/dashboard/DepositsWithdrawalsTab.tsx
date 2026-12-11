@@ -92,9 +92,9 @@ export const DepositsWithdrawalsTab: React.FC = () => {
     paymentsApi.eligibility().then(setEligibility).catch(() => setEligibility(null));
   }, [withdrawals.length, availableBalance, hasActivePackage]);
   const isDemoUser = user?.username === 'demo';
-  const cryptoWithdrawAllowed = !isDemoUser; // USDT payouts are open to every package
+  const cryptoWithdrawAllowed = true; // USDT payouts are open to every account
   const selectedPackage = packages.find((p) => p.id === depositPackageId);
-  const cryptoDepositAllowed = !isDemoUser; // USDT via the Paymento checkout, open to every package
+  const cryptoDepositAllowed = true; // USDT via the Paymento checkout, open to every account
 
   useEffect(() => {
     if (!cryptoWithdrawAllowed && withdrawNetwork !== 'MPESA') {
@@ -265,10 +265,10 @@ export const DepositsWithdrawalsTab: React.FC = () => {
         </div>
 
         {/* Subtab Toggle Buttons */}
-        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-[#121326] border border-[#242749] w-fit">
+        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-[#121326] border border-[#242749] w-fit max-w-full overflow-x-auto">
           <button
             onClick={() => setSubTab('withdraw')}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               subTab === 'withdraw'
                 ? 'bg-gradient-to-r from-[#6b45f6] to-[#8f6dff] text-white shadow-md'
                 : 'text-[#7e85a6] hover:text-white'
@@ -279,7 +279,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
           </button>
           <button
             onClick={() => setSubTab('deposit')}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               subTab === 'deposit'
                 ? 'bg-gradient-to-r from-[#6b45f6] to-[#8f6dff] text-white shadow-md'
                 : 'text-[#7e85a6] hover:text-white'
@@ -290,7 +290,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
           </button>
           <button
             onClick={() => setSubTab('ledger')}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               subTab === 'ledger'
                 ? 'bg-[#25284e] text-white border border-[#484f88]'
                 : 'text-[#7e85a6] hover:text-white'
@@ -338,6 +338,11 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                       Choose a package
                     </button>
                   )}
+                  {eligibility!.reasons.some((r) => r.startsWith('Invite') || r.startsWith('At least')) && (
+                    <button type="button" onClick={() => setActiveTab('network')} className="px-3 py-1.5 rounded-lg bg-amber-900/50 border border-amber-700/50 font-bold cursor-pointer">
+                      Invite friends
+                    </button>
+                  )}
                   {hasActivePackage && (
                     <button type="button" onClick={() => setActiveTab('tasks')} className="px-3 py-1.5 rounded-lg bg-amber-900/50 border border-amber-700/50 font-bold cursor-pointer">
                       Watch ads
@@ -383,7 +388,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                 <div className="grid grid-cols-2 gap-2">
                   {[
                     { id: 'MPESA', label: 'M-Pesa (KES)', sub: 'Admin approval' },
-                    { id: 'ERC-20', label: 'Ethereum (ERC-20)', sub: '~10 min dispatch' },
+                    { id: 'ERC-20', label: 'Crypto (USDT)', sub: 'Ethereum ERC-20 · admin approval' },
                   ].filter((net) => net.id === 'MPESA' || cryptoWithdrawAllowed).map((net) => (
                     <button
                       key={net.id}
@@ -720,23 +725,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                     {copiedAddress ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedAddress ? 'Copied to Clipboard!' : 'Copy Deposit Address'}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowQr(!showQr)}
-                    className="py-2 px-4 rounded-lg bg-[#1e203c] hover:bg-[#2b2e54] text-xs font-semibold text-white border border-[#31355c] transition-colors flex items-center gap-2 cursor-pointer"
-                  >
-                    <QrCode className="w-3.5 h-3.5 text-[#9a7ffd]" />
-                    <span>{showQr ? 'Hide QR' : 'Show QR'}</span>
-                  </button>
                 </div>
-                {showQr && (
-                  <div className="p-4 bg-white rounded-2xl text-center max-w-[190px] mx-auto animate-fade-in">
-                    <div className="w-32 h-32 mx-auto bg-neutral-900 flex items-center justify-center rounded-xl p-2 text-white text-[10px] font-mono text-center">
-                      [QR: {pendingDeposit.network}]
-                    </div>
-                    <span className="text-[10px] text-neutral-600 block mt-2 font-mono">Scan via Mobile Wallet</span>
-                  </div>
-                )}
                 <p className="text-[11px] text-[#71789c]">
                   This address expires {new Date(pendingDeposit.expires_at).toLocaleString()}. Status refreshes automatically.
                 </p>
@@ -805,7 +794,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                 <div>
                   <label className="text-xs font-semibold text-[#8f96b9] block mb-2">Select payment method:</label>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {([['MPESA', 'KES · Send to our number'], ['CRYPTO', 'USDT · Pay on secure checkout']] as const).filter(([net]) => net === 'MPESA' || cryptoDepositAllowed).map(([net, sub]) => (
+                    {([['MPESA', 'KES · Pochi La Biashara'], ['CRYPTO', 'USDT · Pay on secure checkout']] as const).filter(([net]) => net === 'MPESA' || cryptoDepositAllowed).map(([net, sub]) => (
                       <button
                         key={net}
                         type="button"

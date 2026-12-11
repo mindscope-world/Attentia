@@ -17,6 +17,7 @@ class LedgerAccount(enum.StrEnum):
     withdrawn = "withdrawn"  # net amounts paid out
     fees = "fees"  # platform fees charged to the user
     packages = "packages"  # amounts applied to package purchases
+    referral = "referral"  # commissions earned from invites; separate from the withdrawable rewards balance
 
 
 class EntryType(enum.StrEnum):
@@ -27,6 +28,8 @@ class EntryType(enum.StrEnum):
     withdrawal_complete = "withdrawal_complete"
     withdrawal_reversal = "withdrawal_reversal"
     adjustment = "adjustment"
+    referral_commission = "referral_commission"
+    referral_payout = "referral_payout"  # an admin paid the referral balance out on the user's behalf
 
 
 class LedgerEntry(IdMixin, TimestampMixin, Base):

@@ -15,7 +15,7 @@ interface AuthContextType {
   isLoading: boolean;
   user: ApiUser | null;
   login: (identifier: string, password: string) => Promise<AuthResult>;
-  register: (email: string, password: string, phone: string) => Promise<AuthResult>;
+  register: (email: string, password: string, phone: string, referralCode?: string) => Promise<AuthResult>;
   logout: () => void;
   /** Replace the cached user after a profile change. */
   setUser: (user: ApiUser) => void;
@@ -50,8 +50,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = (identifier: string, password: string) =>
     toResult(() => authApi.login(identifier.trim(), password), setUser);
 
-  const register = (email: string, password: string, phone: string) =>
-    toResult(() => authApi.register(email.trim(), password, phone.trim()), setUser);
+  const register = (email: string, password: string, phone: string, referralCode?: string) =>
+    toResult(() => authApi.register(email.trim(), password, phone.trim(), referralCode), setUser);
 
   const logout = () => {
     tokenStore.set(null);

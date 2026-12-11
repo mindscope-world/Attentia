@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   CheckCircle2, 
@@ -23,6 +24,7 @@ const EVENT_FLUSH_MS = 2500;
 const PROGRESS_EVENT_MIN_GAP_MS = 1000;
 
 export const TasksTab: React.FC = () => {
+  const navigate = useNavigate();
   const { 
     tasks, 
     completedToday, 
@@ -36,7 +38,6 @@ export const TasksTab: React.FC = () => {
     hasActivePackage,
     isLoading,
     loadError,
-    setActiveTab,
   } = useDashboard();
 
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -199,7 +200,7 @@ export const TasksTab: React.FC = () => {
     <div className="space-y-8 animate-fade-in">
       {/* Top Header & Daily Quota Tracker */}
       <div className="rounded-3xl bg-[#121326] border border-[#232646] p-6 sm:p-8 shadow-xl">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-6">
           <div>
             <div className="flex items-center gap-2 mb-2">
               <span className="text-xs font-semibold text-[#a488ff] bg-[#221c4b] px-3 py-1 rounded-full border border-[#3e317d]">
@@ -217,7 +218,7 @@ export const TasksTab: React.FC = () => {
             </p>
           </div>
 
-          <div className="bg-[#0c0d1b] border border-[#1f223f] rounded-2xl p-4 flex items-center gap-5 shrink-0">
+          <div className="bg-[#0c0d1b] border border-[#1f223f] rounded-2xl p-4 flex items-center justify-between gap-4 sm:gap-5 w-full lg:w-auto lg:shrink-0">
             <div>
               <span className="text-[11px] text-[#71789c] block">{isTrial ? 'Trial ads watched' : "Today's Completed Quota"}</span>
               <span className="text-xl font-extrabold text-white font-mono">
@@ -258,7 +259,7 @@ export const TasksTab: React.FC = () => {
             package and watch more ads with it.
           </span>
           <button
-            onClick={() => setActiveTab('deposits-withdrawals')}
+            onClick={() => navigate('/dashboard/deposits-withdrawals?view=deposit')}
             className="px-3 py-1.5 rounded-lg bg-emerald-900/50 hover:bg-emerald-800/60 border border-emerald-700/50 font-bold cursor-pointer"
           >
             Choose a package
@@ -269,7 +270,7 @@ export const TasksTab: React.FC = () => {
         <div className="rounded-2xl bg-amber-950/30 border border-amber-800/50 p-4 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-3">
           <span>Your free trial is over. Subscribe to a participation package to keep earning rewards from tasks.</span>
           <button
-            onClick={() => setActiveTab('deposits-withdrawals')}
+            onClick={() => navigate('/dashboard/deposits-withdrawals?view=deposit')}
             className="px-3 py-1.5 rounded-lg bg-amber-900/50 hover:bg-amber-800/60 border border-amber-700/50 font-bold cursor-pointer"
           >
             Choose a package
@@ -318,13 +319,13 @@ export const TasksTab: React.FC = () => {
             >
               <div>
                 {/* Card Header */}
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#a488ff] bg-[#1f1b40] px-2.5 py-0.5 rounded border border-[#3c3175]">
+                <div className="flex items-center justify-between gap-2 mb-3 min-w-0">
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#a488ff] bg-[#1f1b40] px-2.5 py-0.5 rounded border border-[#3c3175] truncate max-w-[9rem]">
                       {task.category}
                     </span>
                   </span>
-                  <div className="flex items-center gap-1 text-xs font-mono font-bold text-emerald-400">
+                  <div className="flex items-center gap-1 text-xs font-mono font-bold text-emerald-400 shrink-0">
                     <span>+${task.reward.toFixed(2)}</span>
                     <span className="text-[10px] text-[#71789c]">USDT</span>
                   </div>

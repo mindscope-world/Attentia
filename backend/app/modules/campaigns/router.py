@@ -18,11 +18,11 @@ from app.modules.campaigns.schemas import (
     FeedOut,
 )
 from app.modules.campaigns.service import live_campaigns_stmt, utc_today
-from app.modules.rewards.service import calculate_reward
+from app.modules.rewards.service import calculate_reward, participant_reward
 from app.modules.users.deps import AdvertiserOrAdmin, CurrentUser, DbSession
 from app.modules.users.models import Role, User
 from app.modules.verification.models import Interaction, InteractionStatus
-from app.modules.verification.service import daily_quota, trial_status
+from app.modules.verification.service import daily_quota, daily_selection, trial_status
 
 router = APIRouter(prefix="/campaigns", tags=["campaigns"])
 
@@ -61,7 +61,7 @@ async def _load_live(session) -> list[dict]:
                 "category": c.category,
                 "description": c.description,
                 "is_demo": c.is_demo,
-                "reward": str(calculate_reward(Decimal(c.reward_rate))),
+                "reward": str(await session.run_sync(lambda s, r=c.reward_rate: participant_reward(s, Decimal(r)))),
                 "duration_seconds": asset.duration_seconds if asset and asset.duration_seconds else c.display_seconds,
                 "media_kind": str(asset.kind) if asset else None,
                 "media_key": asset.media_key if asset else None,
@@ -97,6 +97,10 @@ async def feed(user: CurrentUser, session: DbSession) -> FeedOut:
             )
         )
     )
+    # Only today's allowance of ads, in this user's random order for the day (no repeats within a week).
+    selection = await session.run_sync(lambda s: daily_selection(s, user.id, quota))
+    order = {cid: i for i, cid in enumerate(selection)}
+    live = sorted((c for c in live if uuid.UUID(c["id"]) in order), key=lambda c: order[uuid.UUID(c["id"])])
     items = []
     for c in live:
         cid = uuid.UUID(c["id"])

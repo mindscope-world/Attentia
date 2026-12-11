@@ -67,12 +67,66 @@ export const AdminPackages: React.FC<{ notify: (msg: string, error?: boolean) =>
 
   const [fees, setFeesState] = useState({ deposit: '0', withdrawal: '' });
   const [savingFees, setSavingFees] = useState(false);
+  const [rules, setRules] = useState({ min_invites: '3', min_depositors: '2', min_ads: '3' });
+  const [savingRules, setSavingRules] = useState(false);
+  useEffect(() => {
+    adminApi
+      .withdrawalRules()
+      .then((r) => setRules({ min_invites: String(r.min_invites), min_depositors: String(r.min_depositors), min_ads: String(r.min_ads) }))
+      .catch((e) => notify(errMsg(e), true));
+  }, [notify]);
+  const saveRules = async () => {
+    const body = { min_invites: Number(rules.min_invites), min_depositors: Number(rules.min_depositors), min_ads: Number(rules.min_ads) };
+    if (Object.values(body).some((n) => !Number.isInteger(n) || n < 0)) {
+      notify('Enter whole numbers (0 or more).', true);
+      return;
+    }
+    if (body.min_depositors > body.min_invites) {
+      notify('Friends who deposited cannot exceed friends invited.', true);
+      return;
+    }
+    setSavingRules(true);
+    try {
+      await adminApi.setWithdrawalRules(body);
+      notify('Withdrawal requirements updated.');
+    } catch (e) {
+      notify(errMsg(e), true);
+    } finally {
+      setSavingRules(false);
+    }
+  };
   useEffect(() => {
     adminApi
       .fees()
       .then((f) => setFeesState({ deposit: String(Number(f.deposit_fee_pct)), withdrawal: f.withdrawal_fee_pct == null ? '' : String(Number(f.withdrawal_fee_pct)) }))
       .catch((e) => notify(errMsg(e), true));
   }, [notify]);
+
+  const [earn, setEarn] = useState({ per_ad: '', commission: '0' });
+  const [savingEarn, setSavingEarn] = useState(false);
+  useEffect(() => {
+    adminApi
+      .earnings()
+      .then((e) => setEarn({ per_ad: e.reward_per_ad == null ? '' : String(Number(e.reward_per_ad)), commission: String(Number(e.referral_commission_pct)) }))
+      .catch((e) => notify(errMsg(e), true));
+  }, [notify]);
+  const saveEarn = async () => {
+    const perAd = earn.per_ad.trim() === '' ? null : Number(earn.per_ad);
+    const pct = Number(earn.commission);
+    if ((perAd !== null && !(perAd > 0 && perAd <= 1000)) || !(pct >= 0 && pct <= 100)) {
+      notify('Amount per ad must be above 0, and the commission between 0% and 100%.', true);
+      return;
+    }
+    setSavingEarn(true);
+    try {
+      await adminApi.setEarnings({ reward_per_ad: perAd === null ? null : String(perAd), referral_commission_pct: String(pct) });
+      notify('Earnings settings updated.');
+    } catch (e) {
+      notify(errMsg(e), true);
+    } finally {
+      setSavingEarn(false);
+    }
+  };
 
   const saveFees = async () => {
     const dep = Number(fees.deposit);
@@ -94,6 +148,40 @@ export const AdminPackages: React.FC<{ notify: (msg: string, error?: boolean) =>
 
   return (
     <div className="space-y-4">
+      <Card title="Earnings (all users)">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          <Field label="Amount earned per ad (USD)">
+            <input className={inputCls} type="number" min="0" step="0.01" placeholder="Empty = each campaign's own rate" value={earn.per_ad} onChange={(e) => setEarn((x) => ({ ...x, per_ad: e.target.value }))} />
+          </Field>
+          <Field label="Referral commission per invite (%)">
+            <input className={inputCls} type="number" min="0" max="100" step="0.1" value={earn.commission} onChange={(e) => setEarn((x) => ({ ...x, commission: e.target.value }))} />
+          </Field>
+          <Btn variant="primary" disabled={savingEarn} onClick={saveEarn}>{savingEarn ? 'Saving…' : 'Save earnings'}</Btn>
+        </div>
+        <p className="text-[11px] text-[#71789c] mt-3">
+          Every verified ad credits the user this exact amount. The commission is the share of an invited friend's package price credited to the person who invited them, the moment that package is
+          paid for. It goes to a separate referral balance that you pay out from Funds, by the same method the friend used to deposit.
+        </p>
+      </Card>
+      <Card title="Withdrawal requirements (all users)">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+          <Field label="Friends invited">
+            <input className={inputCls} type="number" min="0" step="1" value={rules.min_invites} onChange={(e) => setRules((r) => ({ ...r, min_invites: e.target.value }))} />
+          </Field>
+          <Field label="…of whom deposited">
+            <input className={inputCls} type="number" min="0" step="1" value={rules.min_depositors} onChange={(e) => setRules((r) => ({ ...r, min_depositors: e.target.value }))} />
+          </Field>
+          <Field label="Ads watched with a package">
+            <input className={inputCls} type="number" min="0" step="1" value={rules.min_ads} onChange={(e) => setRules((r) => ({ ...r, min_ads: e.target.value }))} />
+          </Field>
+          <Btn variant="primary" disabled={savingRules} onClick={saveRules}>{savingRules ? 'Saving…' : 'Save requirements'}</Btn>
+        </div>
+        <p className="text-[11px] text-[#71789c] mt-3">
+          A user can only withdraw once they have invited this many friends (signed up with their referral code), enough of those friends have a confirmed deposit, and they have
+          watched the ads. Set a value to 0 to switch that requirement off. Takes effect immediately for everyone.
+        </p>
+      </Card>
+
       <Card title="Platform fees">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
           <Field label="Deposit fee (% on top of the package price)">

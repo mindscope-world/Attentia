@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { ApiReferrals, referralsApi } from '../../lib/api';
 import { 
   TrendingUp, 
   ArrowUpRight, 
@@ -19,7 +20,6 @@ export const OverviewTab: React.FC = () => {
     availableBalance, 
     todayEarned, 
     pendingWithdrawal, 
-    totalReferralBonus, 
     completedToday, 
     dailyTotalQuota, 
     tasks, 
@@ -27,9 +27,14 @@ export const OverviewTab: React.FC = () => {
     setActiveTab,
     dailyTrend,
     rewardPerTask,
-    referrals,
+    referralBalance,
     isLoading,
   } = useDashboard();
+
+  const [network, setNetwork] = useState<ApiReferrals | null>(null);
+  useEffect(() => {
+    referralsApi.mine().then(setNetwork).catch(() => setNetwork(null));
+  }, []);
 
   const remainingTasks = Math.max(0, dailyTotalQuota - completedToday);
   const progressPercent = dailyTotalQuota ? Math.min(100, Math.round((completedToday / dailyTotalQuota) * 100)) : 0;
@@ -162,21 +167,21 @@ export const OverviewTab: React.FC = () => {
         {/* Card 4: Network Referrals */}
         <div className="rounded-2xl bg-[#121326] border border-[#232646] p-5 shadow-lg relative group hover:border-[#383d6e] transition-all">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold text-[#8a91b4]">Network Bonuses</span>
+            <span className="text-xs font-semibold text-[#8a91b4]">Referral balance</span>
             <span className="p-2 rounded-xl bg-[#18233d] text-sky-400">
               <Users className="w-4 h-4" />
             </span>
           </div>
           <div className="text-2xl sm:text-3xl font-extrabold text-sky-300 font-mono tracking-tight mb-2">
-            +${totalReferralBonus.toFixed(2)}
+            ${referralBalance.toFixed(2)}
           </div>
           <div className="flex items-center justify-between text-[11px] pt-2 border-t border-[#1d203d]">
-            <span className="text-[#72799c]">{referrals.length} members (preview data)</span>
+            <span className="text-[#72799c]">{network ? `${network.invited} invited · ${network.depositors} deposited · paid out by admin` : ''}</span>
             <button
               onClick={() => setActiveTab('network')}
               className="text-sky-400 hover:text-white font-semibold flex items-center gap-0.5"
             >
-              <span>Tree view</span>
+              <span>Invite friends</span>
               <ChevronRight className="w-3 h-3" />
             </button>
           </div>

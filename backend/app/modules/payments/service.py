@@ -35,6 +35,8 @@ class PaymentError(Exception):
 
 # ---------------------------------------------------------------- platform fees
 
+from dataclasses import dataclass
+
 DEPOSIT_FEE_KEY = "deposit_fee_pct"
 WITHDRAWAL_FEE_KEY = "withdrawal_fee_pct"
 
@@ -43,6 +45,100 @@ def get_fee(session: Session, key: str) -> Decimal | None:
     """Admin-set platform fee as a fraction (0.02 = 2%); None when the admin has not set one."""
     row = session.get(AppSetting, key)
     return Decimal(row.value) if row is not None and row.value != "" else None
+
+
+# ---------------------------------------------------------------- earnings (admin-set)
+
+REWARD_PER_AD_KEY = "reward_per_ad"  # USD a participant earns per verified ad; unset = the campaign's own rate
+REFERRAL_COMMISSION_KEY = "referral_commission_pct"  # fraction of an invitee's package price paid to their referrer
+
+
+def get_reward_per_ad(session: Session) -> Decimal | None:
+    row = session.get(AppSetting, REWARD_PER_AD_KEY)
+    return Decimal(row.value) if row is not None and row.value != "" else None
+
+
+def get_commission(session: Session) -> Decimal:
+    row = session.get(AppSetting, REFERRAL_COMMISSION_KEY)
+    return Decimal(row.value) if row is not None and row.value != "" else Decimal(0)
+
+
+# ---------------------------------------------------------------- withdrawal requirements
+
+RULE_KEYS = {
+    "min_invites": ("rule_min_invites", "referral_min_invites"),
+    "min_depositors": ("rule_min_depositors", "referral_min_depositors"),
+    "min_ads": ("rule_min_ads", "withdraw_min_ads"),
+}
+
+
+@dataclass
+class Rules:
+    min_invites: int
+    min_depositors: int
+    min_ads: int
+
+
+def get_rules(session: Session) -> Rules:
+    """What a user must have done before withdrawing. Admin-editable; falls back to config defaults."""
+    vals = {}
+    for field, (key, default_attr) in RULE_KEYS.items():
+        row = session.get(AppSetting, key)
+        vals[field] = int(row.value) if row is not None and row.value.isdigit() else getattr(settings, default_attr)
+    return Rules(**vals)
+
+
+def referral_invitees(session: Session, user_id: uuid.UUID) -> list[tuple[str, datetime, bool]]:
+    """(username, joined, has a confirmed deposit) for each active account that signed up with this user's code."""
+    deposited = (
+        select(Deposit.id)
+        .where(Deposit.user_id == User.id, Deposit.status == DepositStatus.confirmed)
+        .exists()
+    )
+    rows = session.execute(
+        select(User.username, User.created_at, deposited)
+        .where(User.referred_by_id == user_id, User.is_active.is_(True))
+        .order_by(User.created_at)
+    ).all()
+    return [(r[0], r[1], bool(r[2])) for r in rows]
+
+
+def referral_network(session: Session, user_id: uuid.UUID) -> list[dict]:
+    """Everyone in this user's referral tree (up to 3 levels): level, package, tasks verified today, deposited."""
+    from app.modules.campaigns.service import utc_today
+
+    members: list[dict] = []
+    parents = [user_id]
+    for level in (1, 2, 3):
+        rows = session.scalars(
+            select(User).where(User.referred_by_id.in_(parents), User.is_active.is_(True)).order_by(User.created_at)
+        ).all()
+        if not rows:
+            break
+        for u in rows:
+            sub = session.scalar(
+                select(Subscription)
+                .where(Subscription.user_id == u.id, Subscription.status == SubscriptionStatus.active, Subscription.expires_at > datetime.now(UTC))
+                .order_by(Subscription.activated_at.desc())
+                .limit(1)
+            )
+            tasks_today = int(
+                session.scalar(
+                    select(func.count(Interaction.id)).where(
+                        Interaction.user_id == u.id,
+                        Interaction.day == utc_today(),
+                        Interaction.status == InteractionStatus.verified,
+                    )
+                )
+                or 0
+            )
+            deposited = session.scalar(select(Deposit.id).where(Deposit.user_id == u.id, Deposit.status == DepositStatus.confirmed).limit(1)) is not None
+            members.append(
+                dict(name=u.username[:2] + "***", level=level, joined=u.created_at, tier=sub.package.name if sub else None,
+                     tasks_today=tasks_today, deposited=deposited)
+            )
+        parents = [u.id for u in rows]
+    return members
 
 
 # ---------------------------------------------------------------- deposits
@@ -236,6 +332,27 @@ def _finalise(session: Session, deposit: Deposit) -> None:
             description="Participation package activation",
         )
         activate_subscription(session, sub)
+        _pay_referral_commission(session, deposit, expected - fee)
+
+
+def _pay_referral_commission(session: Session, deposit: Deposit, base: Decimal) -> None:
+    """Credit the referrer's separate referral balance with the admin-set percentage of the package price."""
+    user = session.get(User, deposit.user_id)
+    pct = get_commission(session)
+    if user is None or user.referred_by_id is None or pct <= 0:
+        return
+    amount = q2(base * pct)
+    if amount <= 0:
+        return
+    post(
+        session,
+        user_id=user.referred_by_id,
+        entry_type=EntryType.referral_commission,
+        reference_type="deposit",
+        reference_id=deposit.id,
+        legs=[(LedgerAccount.referral, amount)],
+        description=f"Referral commission: {user.username[:2]}*** activated a package",
+    )
 
 
 def scan_pending(session: Session) -> int:
@@ -274,7 +391,14 @@ def withdrawal_blockers(session: Session, user: User) -> list[str]:
     """Everything currently stopping this user from withdrawing, in plain words (empty = allowed)."""
     from app.modules.verification.service import daily_quota
 
+    rules = get_rules(session)
     out: list[str] = []
+    invitees = referral_invitees(session, user.id)
+    invited, depositors = len(invitees), sum(1 for i in invitees if i[2])
+    if invited < rules.min_invites:
+        out.append(f"Invite {rules.min_invites} friends with your referral code ({invited}/{rules.min_invites} have joined).")
+    if depositors < rules.min_depositors:
+        out.append(f"At least {rules.min_depositors} of your invited friends must make a deposit ({depositors}/{rules.min_depositors} have).")
     if not user.phone:
         out.append("Add your phone number in Settings.")
     if user.kyc_status != KycStatus.verified:
@@ -294,8 +418,8 @@ def withdrawal_blockers(session: Session, user: User) -> list[str]:
             )
             or 0
         )
-        if done < settings.withdraw_min_ads:
-            out.append(f"Watch {settings.withdraw_min_ads - done} more ad(s) with your package to unlock withdrawals ({done}/{settings.withdraw_min_ads} done).")
+        if done < rules.min_ads:
+            out.append(f"Watch {rules.min_ads - done} more ad(s) with your package to unlock withdrawals ({done}/{rules.min_ads} done).")
     if not user.is_active:
         out.append("Your account is suspended.")
     return out

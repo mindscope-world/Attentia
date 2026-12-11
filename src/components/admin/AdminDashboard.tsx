@@ -61,7 +61,7 @@ export const AdminDashboard: React.FC<{ onLogout: () => void }> = ({ onLogout })
   if (!TABS.some((t) => t.id === tab)) return <Navigate to="/admin" replace />;
 
   return (
-    <div className="min-h-screen bg-[#090a16] text-[#c4c9e2] font-sans antialiased">
+    <div className="min-h-screen min-h-dvh bg-[#090a16] text-[#c4c9e2] font-sans antialiased">
       {toast && (
         <div
           role="status"

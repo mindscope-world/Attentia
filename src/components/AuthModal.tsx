@@ -25,7 +25,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
-  const [referralCode, setReferralCode] = useState('');
+  const [referralCode, setReferralCode] = useState(() => new URLSearchParams(window.location.search).get('ref') ?? '');
   const [agreeTerms, setAgreeTerms] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successNotice, setSuccessNotice] = useState(false);
@@ -41,7 +41,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
     setIsSubmitting(true);
-    const result = mode === 'register' ? await register(email, password, phone) : await login(email, password);
+    const result = mode === 'register' ? await register(email, password, phone, referralCode) : await login(email, password);
     setIsSubmitting(false);
 
     if (!result.success) {
@@ -201,7 +201,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </label>
               <input
                 type="text"
-                placeholder="e.g. REWARDLY-7821"
+                placeholder="e.g. 9F3A1C07BE"
                 value={referralCode}
                 onChange={(e) => setReferralCode(e.target.value)}
                 className="w-full bg-[#0b0c16] border border-[#242747] rounded-xl py-2 px-3 text-white text-xs font-mono focus:border-[#7c5cfc] outline-none placeholder:text-[#4d5371]"

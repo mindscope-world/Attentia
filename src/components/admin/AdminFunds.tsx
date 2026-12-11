@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { AdminDeposit, AdminUser, AdminWithdrawal, adminApi } from '../../lib/adminApi';
 import { ApiMpesaInfo } from '../../lib/api';
+import { AdminReferralPayouts } from './AdminReferralPayouts';
 import { Badge, Btn, Card, Field, Table, errMsg, fmtDate, fmtMoney, inputCls } from './ui';
 
 export const AdminFunds: React.FC<{ notify: (msg: string, error?: boolean) => void }> = ({ notify }) => {
@@ -139,6 +140,7 @@ export const AdminFunds: React.FC<{ notify: (msg: string, error?: boolean) => vo
 
   return (
     <div className="space-y-5">
+      <AdminReferralPayouts notify={notify} />
       <Card
         title="M-Pesa deposit number"
         action={

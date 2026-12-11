@@ -149,7 +149,8 @@ async def test_budget_exhaustion_and_status_sync(client, admin, demo):
         users.append({"Authorization": f"Bearer {r.json()['access_token']}"})
 
     # Users without a package are on the free trial (covered in test_security) and may start.
-    r = await client.post("/interactions", json={"campaign_id": cid}, headers=users[1])
+    trial_feed = (await client.get("/campaigns/feed", headers=users[1])).json()["items"]
+    r = await client.post("/interactions", json={"campaign_id": trial_feed[0]["id"]}, headers=users[1])
     assert r.status_code == 201
 
     it = (await client.post("/interactions", json={"campaign_id": cid}, headers=demo)).json()

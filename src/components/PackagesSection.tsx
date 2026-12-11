@@ -12,7 +12,7 @@ export const PackagesSection: React.FC<PackagesSectionProps> = ({ onSelectTier }
   const [showDetailedComparison, setShowDetailedComparison] = useState(false);
 
   return (
-    <section id="packages" className="py-20 md:py-28 bg-[#0d0e1e] border-t border-[#1a1c36] relative">
+    <section id="packages" className="py-20 md:py-28 bg-[#0d0e1e] border-t border-[#1a1c36] relative overflow-hidden">
       {/* Background ambient lighting */}
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[500px] bg-[#5330e6]/10 rounded-full blur-[140px] pointer-events-none -z-10" />
 

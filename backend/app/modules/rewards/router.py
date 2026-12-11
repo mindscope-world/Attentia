@@ -19,6 +19,7 @@ class BalancesOut(BaseModel):
     total_earned: Decimal
     withdrawn: Decimal
     deposits: Decimal
+    referral: Decimal
     accounts: dict[str, Decimal]
 
 
@@ -52,6 +53,7 @@ async def balances(user: CurrentUser, session: DbSession) -> BalancesOut:
         total_earned=total.quantize(Decimal("0.01")),
         withdrawn=accounts[LedgerAccount.withdrawn],
         deposits=accounts[LedgerAccount.deposits],
+        referral=accounts[LedgerAccount.referral],
         accounts=accounts,
     )
 

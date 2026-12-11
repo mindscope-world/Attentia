@@ -22,6 +22,7 @@ async def create_user(
     full_name: str | None = None,
     role: Role = Role.participant,
     phone: str | None = None,
+    referred_by_id=None,
 ) -> User:
     email = email.strip().lower()
     base = (username or _derive_username(email)).strip().lower()
@@ -50,6 +51,7 @@ async def create_user(
         full_name=full_name,
         role=role,
         phone=phone,
+        referred_by_id=referred_by_id,
     )
     session.add(user)
     await session.flush()

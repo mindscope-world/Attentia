@@ -5,9 +5,10 @@ the watched time by at most the wall-clock time elapsed since the previous event
 small tolerance). Seeking forward or replaying an old position earns nothing.
 """
 
+import random
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Literal
 
@@ -20,7 +21,7 @@ from app.modules.campaigns.models import Campaign
 from app.modules.campaigns.defaults import AD_MAX_SECONDS, AD_UNLOCK_SECONDS
 from app.modules.campaigns.service import budget_remaining, is_live_clause, utc_today
 from app.modules.packages.models import Subscription, SubscriptionStatus
-from app.modules.rewards.service import calculate_reward, credit_reward, lock_user
+from app.modules.rewards.service import credit_reward, lock_user, participant_reward
 from app.modules.verification.models import Interaction, InteractionStatus
 
 CLOCK_TOLERANCE_S = 1.5
@@ -98,6 +99,37 @@ def trial_status(session: Session, user_id: uuid.UUID) -> tuple[bool, int]:
     return (not ever_subscribed) and used < settings.trial_ads, used
 
 
+def daily_selection(session: Session, user_id: uuid.UUID, size: int) -> list[uuid.UUID]:
+    """The ads this user may see today: `size` (their daily limit) of them, in a random order that changes every
+    day but stays the same across refreshes, and never an ad they already had in the last 7 days."""
+    today = utc_today()
+    live = set(session.scalars(select(Campaign.id).where(is_live_clause())))
+    todays = list(
+        session.scalars(
+            select(Interaction.campaign_id).where(Interaction.user_id == user_id, Interaction.day == today).order_by(Interaction.created_at)
+        )
+    )
+    recent = set(
+        session.scalars(
+            select(Interaction.campaign_id).where(
+                Interaction.user_id == user_id, Interaction.day >= today - timedelta(days=6), Interaction.day < today
+            )
+        )
+    )
+    pool = sorted(c for c in live if c not in recent)
+    random.Random(f"{user_id}:{today.isoformat()}").shuffle(pool)
+    if size <= 0:
+        return []
+    chosen = pool[:size]
+    # Ads already opened today stay in the list even if the pool changed under them (a new ad went live).
+    for c in (c for c in todays if c in live and c not in chosen):
+        victim = next((x for x in reversed(chosen) if x not in todays), None)
+        if victim is not None:
+            chosen.remove(victim)
+        chosen.append(c)
+    return chosen
+
+
 def start(
     session: Session, *, user_id: uuid.UUID, campaign_id: uuid.UUID, ip: str | None, ua: str | None
 ) -> Interaction:
@@ -114,6 +146,9 @@ def start(
     elif used >= quota:
         raise VerificationError("Daily task quota reached", 429)
 
+    if campaign_id not in daily_selection(session, user_id, quota if sub is not None else settings.trial_ads):
+        raise VerificationError("This ad is not in today's list. Ads change every day and do not repeat within a week", 403)
+
     today = utc_today()
     existing = session.scalar(
         select(Interaction).where(
@@ -124,6 +159,20 @@ def start(
         if existing.status == InteractionStatus.started:
             return existing  # resume the same attempt
         raise VerificationError("You have already completed this task today", 409)
+
+    if trial:
+        # Trial ads in progress count too, so several ads cannot be opened at once to watch more than the allowance.
+        recent = datetime.now(UTC) - timedelta(minutes=30)
+        open_or_done = session.scalar(
+            select(func.count(Interaction.id)).where(
+                Interaction.user_id == user_id,
+                Interaction.trial.is_(True),
+                (Interaction.status == InteractionStatus.verified)
+                | ((Interaction.status == InteractionStatus.started) & (Interaction.started_at >= recent)),
+            )
+        )
+        if int(open_or_done or 0) >= settings.trial_ads:
+            raise VerificationError(f"Free trial: you can watch {settings.trial_ads} ads in total. Finish the ones you opened or subscribe to continue", 403)
 
     campaign_today = session.scalar(
         select(func.count(Interaction.id)).where(
@@ -222,7 +271,7 @@ def submit(
         session.flush()
         return it
 
-    reward = calculate_reward(Decimal(campaign.reward_rate))
+    reward = participant_reward(session, Decimal(campaign.reward_rate))
     campaign.budget_spent = Decimal(campaign.budget_spent) + Decimal(campaign.reward_rate)
     it.status = InteractionStatus.verified
     it.verified_at = now

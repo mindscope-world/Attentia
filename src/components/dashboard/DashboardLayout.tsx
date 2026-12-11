@@ -26,6 +26,7 @@ import { ActivitiesTab } from './ActivitiesTab';
 import { NetworkTab } from './NetworkTab';
 import { SettingsTab } from './SettingsTab';
 import { ThemeToggle } from '../ThemeToggle';
+import { SandboxSwitcher } from './SandboxSwitcher';
 import { PhoneRequiredModal } from './PhoneRequiredModal';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router';
@@ -74,7 +75,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onBackToLandin
   };
 
   return (
-    <div className="min-h-screen bg-[#090a16] text-[#c4c9e2] font-sans antialiased flex flex-col selection:bg-[#7d5efc]/30 selection:text-white">
+    <div className="min-h-screen min-h-dvh bg-[#090a16] text-[#c4c9e2] font-sans antialiased flex flex-col selection:bg-[#7d5efc]/30 selection:text-white">
       <PhoneRequiredModal />
       {/* Toast Notification Banner */}
       {notification && (
@@ -121,6 +122,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onBackToLandin
         {/* Center / Right Tools */}
         <div className="flex items-center gap-2 sm:gap-4 shrink-0">
           {/* Theme Toggle */}
+          <SandboxSwitcher />
           <ThemeToggle />
 
           {/* Real-time Balance Metric Pill */}

@@ -14,6 +14,7 @@ class RegisterIn(BaseModel):
     username: str | None = Field(default=None, min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9_.-]+$")
     full_name: str | None = Field(default=None, max_length=200)
     phone: str = Field(description="Kenyan mobile number, e.g. 0712 345 678")
+    referral_code: str | None = Field(default=None, max_length=16, description="Code of the person who invited you")
 
     @field_validator("phone")
     @classmethod
@@ -37,9 +38,11 @@ class UserOut(BaseModel):
     username: str
     full_name: str | None
     phone: str | None = None
+    referral_code: str | None = None
     role: Role
     kyc_status: KycStatus
     two_factor_enabled: bool
+    sandbox_slot: str | None = None  # set while the test account is inside one of its package wallets
     created_at: datetime
 
 
