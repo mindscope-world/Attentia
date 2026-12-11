@@ -1,0 +1,46 @@
+# Fly.io config for the Attentia API + Celery worker + beat (one app, three process groups).
+# First deploy: see deploy/FLY.md. Run from backend/:  fly deploy
+app = "attentia-api"          # change if the name is taken
+primary_region = "jnb"        # Johannesburg; closest to Kenya. Alternatives: cdg, lhr
+
+[build]
+  dockerfile = "Dockerfile"
+
+[deploy]
+  # Migrations + idempotent seed (packages, admin) run once per deploy, before new machines start.
+  release_command = "sh -c 'alembic upgrade head && python -m app.seed'"
+
+[env]
+  ENV = "production"
+  S3_BUCKET = "attentia-media"
+  FRONTEND_URL = "https://attentia.pages.dev"            # set to your real Pages/custom domain
+  CORS_ORIGINS = '["https://attentia.pages.dev"]'
+
+[processes]
+  app    = "uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers"
+  worker = "celery -A app.core.celery_app worker -Q default,media -l info --concurrency 2"
+  beat   = "celery -A app.core.celery_app beat -l info -s /tmp/celerybeat-schedule"
+
+[http_service]
+  processes = ["app"]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "off"       # keep warm: payments webhooks and Celery must not sleep
+  auto_start_machines = true
+  min_machines_running = 1
+  [[http_service.checks]]
+    method = "GET"
+    path = "/api/v1/health"
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "20s"
+
+[[vm]]
+  processes = ["app", "worker"]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+
+[[vm]]
+  processes = ["beat"]
+  size = "shared-cpu-1x"
+  memory = "256mb"
