@@ -66,7 +66,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onScrollTo, onEnterD
           </button>
 
           {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-6">
+          <nav className="hidden lg:flex items-center gap-4 xl:gap-6">
             {navLinks.map((link) => (
               <button
                 key={link.id}
@@ -79,7 +79,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onScrollTo, onEnterD
           </nav>
 
           {/* CTAs */}
-          <div className="hidden sm:flex items-center gap-3">
+          <div className="hidden sm:flex items-center gap-2 xl:gap-3">
             {/* Dark/Light Theme Toggle */}
             <ThemeToggle />
 
@@ -115,7 +115,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onScrollTo, onEnterD
             {onEnterDashboard && (
               <button
                 onClick={onEnterDashboard}
-                className="text-xs font-semibold px-3 py-1.5 rounded-full bg-[#1c183d] text-[#cbbaff] border border-[#423682]"
+                className="hidden min-[380px]:inline-block text-xs font-semibold px-3 py-1.5 rounded-full bg-[#1c183d] text-[#cbbaff] border border-[#423682]"
               >
                 Dashboard
               </button>

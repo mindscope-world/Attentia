@@ -97,12 +97,12 @@ export const NetworkTab: React.FC = () => {
         <span className="text-xs font-bold uppercase tracking-wider text-[#a589ff] block">Your invitation code</span>
         <div className="space-y-2">
           <label className="text-[11px] font-semibold text-[#8a91b4]">Referral link:</label>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col min-[400px]:flex-row min-[400px]:items-center gap-2">
             <input
               type="text"
               readOnly
               value={referralLink}
-              className="flex-1 bg-[#0b0c16] border border-[#26294d] rounded-xl py-2.5 px-3 text-white text-xs font-mono select-all outline-none"
+              className="min-w-0 flex-1 bg-[#0b0c16] border border-[#26294d] rounded-xl py-2.5 px-3 text-white text-xs font-mono select-all outline-none"
             />
             <button
               onClick={() => copy(referralLink, setCopiedLink, 'Referral link copied to clipboard!')}

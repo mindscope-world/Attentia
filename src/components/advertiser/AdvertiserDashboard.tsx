@@ -30,7 +30,7 @@ export const AdvertiserDashboard: React.FC<{ onLogout: () => void }> = ({ onLogo
   if (!TABS.some((t) => t.id === tab)) return <Navigate to="/advertiser" replace />;
 
   return (
-    <div className="min-h-screen bg-[#090a16] text-[#c4c9e2] font-sans antialiased">
+    <div className="min-h-screen min-h-dvh bg-[#090a16] text-[#c4c9e2] font-sans antialiased">
       {toast && (
         <div
           role="status"

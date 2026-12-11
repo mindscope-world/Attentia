@@ -99,7 +99,7 @@ export default function App() {
           path="/dashboard/:tab?"
           element={
             isLoading ? (
-              <div className="min-h-screen bg-[#090a16]" />
+              <div className="min-h-screen min-h-dvh bg-[#090a16]" />
             ) : isAuthenticated ? (
               <DashboardLayout onBackToLanding={() => navigate('/')} onLogout={handleLogout} />
             ) : (
@@ -111,7 +111,7 @@ export default function App() {
           path="/admin/:tab?"
           element={
             isLoading ? (
-              <div className="min-h-screen bg-[#090a16]" />
+              <div className="min-h-screen min-h-dvh bg-[#090a16]" />
             ) : isAuthenticated ? (
               <AdminDashboard onLogout={handleLogout} />
             ) : (
@@ -123,7 +123,7 @@ export default function App() {
           path="/advertiser/:tab?"
           element={
             isLoading ? (
-              <div className="min-h-screen bg-[#090a16]" />
+              <div className="min-h-screen min-h-dvh bg-[#090a16]" />
             ) : isAuthenticated ? (
               <AdvertiserDashboard onLogout={handleLogout} />
             ) : (
@@ -132,7 +132,7 @@ export default function App() {
           }
         />
         <Route path="*" element={
-          <div className="min-h-screen bg-[#0b0c16] text-[#e2e4f0] selection:bg-[#7c5cfc]/30 selection:text-[#d3c9ff] flex flex-col font-sans transition-colors duration-200">
+          <div className="min-h-screen min-h-dvh bg-[#0b0c16] text-[#e2e4f0] selection:bg-[#7c5cfc]/30 selection:text-[#d3c9ff] flex flex-col font-sans transition-colors duration-200">
             {/* Toast Notification Banner */}
           {toastMessage && (
             <div className="fixed bottom-6 right-6 z-50 max-w-md bg-[#181a38] border-2 border-[#7652fc] text-white p-4 rounded-2xl shadow-2xl flex items-start gap-3 animate-fade-in">

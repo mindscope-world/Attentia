@@ -1,6 +1,25 @@
 @import "tailwindcss";
 
 @layer base {
+  /* Decorative glows are wider than a phone; never let them make the page scroll sideways. */
+  html, body {
+    overflow-x: clip;
+    max-width: 100%;
+  }
+  html {
+    -webkit-text-size-adjust: 100%; /* stop iOS Safari inflating text in landscape */
+    text-size-adjust: 100%;
+  }
+  /* 16px inputs stop iOS Safari zooming the page when a field is focused. */
+  input, select, textarea {
+    font-size: max(16px, 1em);
+  }
+  /* Comfortable touch targets on touch screens. */
+  @media (pointer: coarse) {
+    button, [role="button"], select {
+      min-height: 36px;
+    }
+  }
   body {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     background-color: #0b0c16;

@@ -265,10 +265,10 @@ export const DepositsWithdrawalsTab: React.FC = () => {
         </div>
 
         {/* Subtab Toggle Buttons */}
-        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-[#121326] border border-[#242749] w-fit">
+        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-[#121326] border border-[#242749] w-fit max-w-full overflow-x-auto">
           <button
             onClick={() => setSubTab('withdraw')}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               subTab === 'withdraw'
                 ? 'bg-gradient-to-r from-[#6b45f6] to-[#8f6dff] text-white shadow-md'
                 : 'text-[#7e85a6] hover:text-white'
@@ -279,7 +279,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
           </button>
           <button
             onClick={() => setSubTab('deposit')}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               subTab === 'deposit'
                 ? 'bg-gradient-to-r from-[#6b45f6] to-[#8f6dff] text-white shadow-md'
                 : 'text-[#7e85a6] hover:text-white'
@@ -290,7 +290,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
           </button>
           <button
             onClick={() => setSubTab('ledger')}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               subTab === 'ledger'
                 ? 'bg-[#25284e] text-white border border-[#484f88]'
                 : 'text-[#7e85a6] hover:text-white'

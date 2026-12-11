@@ -75,7 +75,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onBackToLandin
   };
 
   return (
-    <div className="min-h-screen bg-[#090a16] text-[#c4c9e2] font-sans antialiased flex flex-col selection:bg-[#7d5efc]/30 selection:text-white">
+    <div className="min-h-screen min-h-dvh bg-[#090a16] text-[#c4c9e2] font-sans antialiased flex flex-col selection:bg-[#7d5efc]/30 selection:text-white">
       <PhoneRequiredModal />
       {/* Toast Notification Banner */}
       {notification && (
