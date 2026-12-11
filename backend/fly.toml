@@ -1,7 +1,7 @@
 # Fly.io config for the Attentia API + Celery worker + beat (one app, three process groups).
 # First deploy: see deploy/FLY.md. Run from backend/:  fly deploy
 app = "attentia-api"          # change if the name is taken
-primary_region = "jnb"        # Johannesburg; closest to Kenya. Alternatives: cdg, lhr
+primary_region = "fra"        # Frankfurt; jnb/cdg are not offered. Alternatives: lhr, sin
 
 [build]
   dockerfile = "Dockerfile"
