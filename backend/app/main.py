@@ -56,6 +56,12 @@ for r in (
     app.include_router(r, prefix=settings.api_prefix)
 
 
+@app.get(f"{settings.api_prefix}/health/live", tags=["health"])
+async def health_live():
+    """Liveness only (no dependency calls): used by the Fly.io check so a slow S3/Redis can't flap it."""
+    return {"status": "ok"}
+
+
 @app.get(f"{settings.api_prefix}/health", tags=["health"])
 async def health():
     db_ok = True
