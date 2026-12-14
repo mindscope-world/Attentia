@@ -64,6 +64,7 @@ async def wallet(session: AsyncSession, root: User, slot: str) -> User:
         phone=root.phone,
         sandbox_owner_id=root.id,
         sandbox_slot=slot,
+        email_verified_at=datetime.now(UTC),
     )
     session.add(w)
     await session.flush()

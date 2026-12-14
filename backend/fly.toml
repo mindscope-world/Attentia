@@ -13,9 +13,9 @@ primary_region = 'fra'
   release_command = "sh -c 'alembic upgrade head && python -m app.seed'"
 
 [env]
-  CORS_ORIGINS = '["https://attentia.pages.dev"]'
+  CORS_ORIGINS = '["https://rewardly-2fp.pages.dev"]'
   ENV = 'production'
-  FRONTEND_URL = 'https://attentia.pages.dev'
+  FRONTEND_URL = 'https://rewardly-2fp.pages.dev'
   S3_BUCKET = 'attentia-media'
 
 [processes]

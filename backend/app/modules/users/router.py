@@ -1,12 +1,23 @@
+import logging
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
+import jwt
+import redis.asyncio as aioredis
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from app.core.cache import get_redis
+from app.core.config import settings
+from app.core.email_check import InvalidEmailError, ensure_real_email
 from app.core.phone import normalise_phone
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import (
+    create_access_token,
+    decode_email_verification_token,
+    hash_password,
+    verify_password,
+)
 from app.modules.users.deps import AdminUser, CurrentUser, DbSession
 from app.modules.users import sandbox
 from app.modules.users.models import User
@@ -15,11 +26,16 @@ from app.modules.users.schemas import (
     ChangePasswordIn,
     LoginIn,
     RegisterIn,
+    ResendVerificationIn,
     TokenOut,
     UserOut,
     UserUpdateIn,
+    VerificationPendingOut,
+    VerifyEmailIn,
 )
-from app.modules.users.service import UserExistsError, authenticate, create_user
+from app.modules.users.service import UserExistsError, authenticate, create_user, send_verification_email
+
+log = logging.getLogger(__name__)
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
 users_router = APIRouter(prefix="/users", tags=["users"])
@@ -32,8 +48,12 @@ def _token_for(user: User) -> TokenOut:
     )
 
 
-@auth_router.post("/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
-async def register(body: RegisterIn, session: DbSession) -> TokenOut:
+@auth_router.post("/register", response_model=TokenOut | VerificationPendingOut, status_code=status.HTTP_201_CREATED)
+async def register(body: RegisterIn, session: DbSession) -> TokenOut | VerificationPendingOut:
+    try:
+        await ensure_real_email(body.email)
+    except InvalidEmailError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e))
     referrer_id = None
     if body.referral_code and body.referral_code.strip():
         referrer_id = await session.scalar(select(User.id).where(User.referral_code == body.referral_code.strip().upper()))
@@ -48,11 +68,64 @@ async def register(body: RegisterIn, session: DbSession) -> TokenOut:
             full_name=body.full_name,
             phone=body.phone,
             referred_by_id=referrer_id,
+            verified=not settings.require_email_verification,
         )
     except UserExistsError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e))
     await session.commit()
+    if not settings.require_email_verification:
+        return _token_for(user)
+    await send_verification_email(user)  # failure is logged; the user can ask for another link
+    return VerificationPendingOut(
+        email=user.email,
+        message="Check your inbox: we sent a confirmation link. Confirm your email to activate your account.",
+    )
+
+
+def _unverified() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        {"code": "email_not_verified", "message": "Please confirm your email first. Check your inbox for the link."},
+    )
+
+
+@auth_router.post("/verify-email", response_model=TokenOut)
+async def verify_email(body: VerifyEmailIn, session: DbSession) -> TokenOut:
+    """Consumes the emailed link token: marks the address as owned by this user and signs them in."""
+    bad = HTTPException(status.HTTP_400_BAD_REQUEST, "This confirmation link is invalid or has expired. Request a new one.")
+    try:
+        payload = decode_email_verification_token(body.token)
+        user = await session.get(User, uuid.UUID(payload["sub"]))
+    except (jwt.PyJWTError, KeyError, ValueError):
+        raise bad
+    if user is None or user.email != payload.get("email"):
+        raise bad
+    if user.email_verified_at is not None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "This email is already confirmed. Please log in.")
+    if not user.is_active:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Your account has been suspended. Please contact support.")
+    user.email_verified_at = datetime.now(UTC)
+    await session.commit()
     return _token_for(user)
+
+
+RESEND_COOLDOWN_SECONDS = 60
+
+
+@auth_router.post("/resend-verification", status_code=status.HTTP_202_ACCEPTED)
+async def resend_verification(body: ResendVerificationIn, session: DbSession) -> dict[str, str]:
+    """Always answers the same way, so it cannot be used to discover which emails have accounts."""
+    email = body.email.strip().lower()
+    user = await session.scalar(select(User).where(User.email == email))
+    if user is not None and user.email_verified_at is None and user.is_active:
+        allowed = True
+        try:
+            allowed = bool(await get_redis().set(f"verify_resend:{email}", "1", ex=RESEND_COOLDOWN_SECONDS, nx=True))
+        except aioredis.RedisError:
+            pass  # no rate limit rather than no email
+        if allowed:
+            await send_verification_email(user)
+    return {"message": "If that account is awaiting confirmation, a new link is on its way."}
 
 
 @auth_router.post("/login", response_model=TokenOut)
@@ -65,6 +138,9 @@ async def login(body: LoginIn, session: DbSession) -> TokenOut:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, "Your account has been suspended. Please contact support to have it reviewed."
         )
+    if user.email_verified_at is None:
+        # After the password check, like the suspension notice, so it cannot be used to probe for accounts.
+        raise _unverified()
     if sandbox.is_sandbox_root(user):
         # The test account signs in to whichever package wallet it was last using.
         user = await sandbox.current(session, user)

@@ -42,6 +42,7 @@ class UserOut(BaseModel):
     role: Role
     kyc_status: KycStatus
     two_factor_enabled: bool
+    email_verified: bool = True
     sandbox_slot: str | None = None  # set while the test account is inside one of its package wallets
     created_at: datetime
 
@@ -50,6 +51,22 @@ class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserOut
+
+
+class VerificationPendingOut(BaseModel):
+    """Registration succeeded but the account is locked until the emailed link is clicked."""
+
+    verification_required: bool = True
+    email: str
+    message: str
+
+
+class VerifyEmailIn(BaseModel):
+    token: str = Field(min_length=10, max_length=2000)
+
+
+class ResendVerificationIn(BaseModel):
+    email: EmailStr
 
 
 class UserUpdateIn(BaseModel):
