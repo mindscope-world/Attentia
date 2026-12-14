@@ -19,7 +19,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const { login, register } = useAuth();
+  const { login, register, resendVerification } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [selectedTier, setSelectedTier] = useState<'starter' | 'growth' | 'pro'>(defaultTier);
   const [email, setEmail] = useState('');
@@ -30,12 +30,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successNotice, setSuccessNotice] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Set after sign-up (or a blocked login): the address we are waiting on the user to confirm.
+  const [awaitingEmail, setAwaitingEmail] = useState<string | null>(null);
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [resendNote, setResendNote] = useState<string | null>(null);
 
   if (!isOpen) return null;
+
+  const handleResend = async (address: string) => {
+    setResendNote(null);
+    const res = await resendVerification(address);
+    setResendNote(res.message ?? (res.success ? 'Sent.' : 'Could not resend. Try again shortly.'));
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    setNeedsVerification(false);
+    setResendNote(null);
     if (mode === 'register' && !isKenyanPhone(phone)) {
       setErrorMessage('Enter a valid Kenyan mobile number, e.g. 0712 345 678.');
       return;
@@ -46,6 +58,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     if (!result.success) {
       setErrorMessage(result.message ?? 'Invalid username/email or password.');
+      setNeedsVerification(result.code === 'email_not_verified');
+      return;
+    }
+
+    if (result.pendingVerification) {
+      setAwaitingEmail(email.trim());
       return;
     }
 
@@ -87,6 +105,34 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             : 'Access your balance, daily tasks, and withdrawal history.'}
         </p>
 
+        {awaitingEmail ? (
+          <div className="text-center space-y-4 py-2">
+            <div className="mx-auto w-12 h-12 rounded-full bg-[#261f52] border border-[#7d5ef9] flex items-center justify-center">
+              <Mail className="w-5 h-5 text-[#c7b3fe]" />
+            </div>
+            <h4 className="text-lg font-bold text-white">Check your inbox</h4>
+            <p className="text-xs text-[#8c93b6]">
+              We sent a confirmation link to <span className="text-white font-semibold">{awaitingEmail}</span>. Click it to activate your
+              account. The link expires in 48 hours.
+            </p>
+            <button
+              type="button"
+              onClick={() => handleResend(awaitingEmail)}
+              className="text-xs font-semibold text-[#a589ff] hover:text-white underline cursor-pointer"
+            >
+              Didn't get it? Resend the link
+            </button>
+            {resendNote && <p className="text-[11px] text-[#8c93b6]">{resendNote}</p>}
+            <button
+              type="button"
+              onClick={() => { setAwaitingEmail(null); setMode('login'); }}
+              className="block mx-auto text-[11px] text-[#61688b] hover:text-white cursor-pointer"
+            >
+              Back to login
+            </button>
+          </div>
+        ) : (
+        <>
         {/* Mode Switch Tabs */}
         <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#0b0c16] border border-[#212440] mb-6">
           <button
@@ -230,6 +276,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           )}
 
+          {needsVerification && (
+            <div className="text-xs text-[#8c93b6]">
+              <button type="button" onClick={() => handleResend(email.trim())} className="font-semibold text-[#a589ff] hover:text-white underline cursor-pointer">
+                Resend the confirmation link
+              </button>
+              {resendNote && <span className="block mt-1 text-[11px]">{resendNote}</span>}
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={isSubmitting || (mode === 'register' && !agreeTerms)}
@@ -253,6 +308,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         <div className="mt-4 pt-4 border-t border-[#1c1e36] flex items-center justify-end">
           <span className="text-[11px] text-[#61688b]">256-bit TLS Encrypted</span>
         </div>
+        </>
+        )}
       </div>
     </div>
   );

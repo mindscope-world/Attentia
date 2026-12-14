@@ -5,7 +5,7 @@ const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '/api/v
 const TOKEN_KEY = 'attentia_token';
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public code?: string) {
     super(message);
   }
 }
@@ -49,15 +49,20 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
   if (!res.ok) {
     let message = res.statusText;
+    let code: string | undefined;
     try {
       const data = await res.json();
       if (typeof data.detail === 'string') message = data.detail;
+      else if (data.detail && typeof data.detail.message === 'string') {
+        message = data.detail.message;
+        code = data.detail.code;
+      }
       else if (Array.isArray(data.detail)) message = data.detail.map((d: { msg: string }) => d.msg).join('; ');
     } catch {
       // non-JSON error body
     }
     if (res.status === 401) tokenStore.set(null);
-    throw new ApiError(res.status, message);
+    throw new ApiError(res.status, message, code);
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
@@ -84,6 +89,7 @@ export interface ApiUser {
   role: Role;
   kyc_status: 'none' | 'pending' | 'verified' | 'rejected';
   two_factor_enabled: boolean;
+  email_verified?: boolean;
   sandbox_slot?: string | null;
   created_at: string;
 }
@@ -92,6 +98,12 @@ export interface TokenResponse {
   access_token: string;
   token_type: 'bearer';
   user: ApiUser;
+}
+
+export interface VerificationPending {
+  verification_required: true;
+  email: string;
+  message: string;
 }
 
 export interface ApiPackage {
@@ -108,7 +120,14 @@ export const authApi = {
   login: (identifier: string, password: string) =>
     api.post<TokenResponse>('/auth/login', { identifier, password }),
   register: (email: string, password: string, phone: string, referral_code?: string) =>
-    api.post<TokenResponse>('/auth/register', { email, password, phone, referral_code: referral_code?.trim() || undefined }),
+    api.post<TokenResponse | VerificationPending>('/auth/register', {
+      email,
+      password,
+      phone,
+      referral_code: referral_code?.trim() || undefined,
+    }),
+  verifyEmail: (token: string) => api.post<TokenResponse>('/auth/verify-email', { token }),
+  resendVerification: (email: string) => api.post<{ message: string }>('/auth/resend-verification', { email }),
   me: () => api.get<ApiUser>('/users/me'),
 };
 

@@ -8,6 +8,8 @@ os.environ.setdefault("REDIS_URL", "redis://localhost:26379/5")
 os.environ.setdefault("S3_BUCKET", "attentia-test")
 os.environ.setdefault("SEED_ADMIN_PASSWORD", secrets.token_urlsafe(16))
 os.environ["ENV"] = "test"
+os.environ["REQUIRE_EMAIL_VERIFICATION"] = "false"  # flow covered in test_email_verification.py
+os.environ["EMAIL_CHECK_DELIVERABILITY"] = "false"  # tests stay offline; see test_email_check.py
 
 import psycopg  # noqa: E402
 import pytest  # noqa: E402

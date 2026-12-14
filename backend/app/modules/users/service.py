@@ -1,7 +1,11 @@
+from datetime import UTC, datetime
+
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import hash_password, verify_password
+from app.core.config import settings
+from app.core.mailer import send_email
+from app.core.security import create_email_verification_token, hash_password, verify_password
 from app.modules.users.models import Role, User
 
 
@@ -23,6 +27,7 @@ async def create_user(
     role: Role = Role.participant,
     phone: str | None = None,
     referred_by_id=None,
+    verified: bool = False,
 ) -> User:
     email = email.strip().lower()
     base = (username or _derive_username(email)).strip().lower()
@@ -52,6 +57,7 @@ async def create_user(
         role=role,
         phone=phone,
         referred_by_id=referred_by_id,
+        email_verified_at=datetime.now(UTC) if verified else None,
     )
     session.add(user)
     await session.flush()
@@ -66,3 +72,20 @@ async def authenticate(session: AsyncSession, identifier: str, password: str) ->
     if user is None or not verify_password(password, user.password_hash):
         return None
     return user  # callers must check is_active (suspended accounts authenticate but may not sign in)
+
+
+async def send_verification_email(user: User) -> bool:
+    token = create_email_verification_token(str(user.id), user.email)
+    link = f"{settings.frontend_url.rstrip('/')}/?verify={token}"
+    hours = settings.email_verification_hours
+    name = user.full_name or user.username
+    text = (
+        f"Hi {name},\n\nConfirm your email to activate your Rewardly account:\n\n{link}\n\n"
+        f"This link expires in {hours} hours. If you did not sign up, you can ignore this email."
+    )
+    html = (
+        f"<p>Hi {name},</p><p>Confirm your email to activate your Rewardly account:</p>"
+        f'<p><a href="{link}">Confirm my email</a></p>'
+        f"<p>This link expires in {hours} hours. If you did not sign up, you can ignore this email.</p>"
+    )
+    return await send_email(user.email, "Confirm your Rewardly email", text, html)

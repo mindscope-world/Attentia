@@ -81,6 +81,22 @@ class Settings(BaseSettings):
     # Rewards
     platform_fee_pct: Decimal = Decimal("0")
 
+    # Registration email checks: reject throwaway domains and domains with no mail server (DNS lookup).
+    email_check_deliverability: bool = True
+    disposable_email_domains: str = ""  # extra comma-separated domains to block
+
+    # Email verification: new accounts must click a link emailed to them before they can sign in.
+    # Mail goes out over SMTP (every provider - Resend, SES, Postmark, SendGrid, Gmail - offers it).
+    # With no SMTP_HOST the link is only written to the server log (development).
+    require_email_verification: bool = True
+    email_verification_hours: int = 48
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_starttls: bool = True  # False for implicit-TLS port 465 (uses SMTP_SSL)
+    email_from: str = "Rewardly <no-reply@localhost>"
+
     # Seed admin. Never hardcode the password: set SEED_ADMIN_PASSWORD. In development a random
     # one is generated and printed when the admin is first created.
     seed_admin_email: str = "admin@attentia.dev"

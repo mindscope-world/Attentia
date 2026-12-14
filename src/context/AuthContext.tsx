@@ -8,6 +8,10 @@ interface AuthResult {
   success: boolean;
   user?: ApiUser;
   message?: string;
+  /** Account created, but it cannot be used until the emailed link is clicked. */
+  pendingVerification?: boolean;
+  /** Machine-readable failure reason, e.g. 'email_not_verified'. */
+  code?: string;
 }
 
 interface AuthContextType {
@@ -16,6 +20,8 @@ interface AuthContextType {
   user: ApiUser | null;
   login: (identifier: string, password: string) => Promise<AuthResult>;
   register: (email: string, password: string, phone: string, referralCode?: string) => Promise<AuthResult>;
+  verifyEmail: (token: string) => Promise<AuthResult>;
+  resendVerification: (email: string) => Promise<AuthResult>;
   logout: () => void;
   /** Replace the cached user after a profile change. */
   setUser: (user: ApiUser) => void;
@@ -30,7 +36,11 @@ const toResult = async (call: () => Promise<{ access_token: string; user: ApiUse
     setUser(res.user);
     return { success: true, user: res.user };
   } catch (e) {
-    return { success: false, message: e instanceof ApiError ? e.message : 'Something went wrong.' };
+    return {
+      success: false,
+      message: e instanceof ApiError ? e.message : 'Something went wrong.',
+      code: e instanceof ApiError ? e.code : undefined,
+    };
   }
 };
 
@@ -50,8 +60,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = (identifier: string, password: string) =>
     toResult(() => authApi.login(identifier.trim(), password), setUser);
 
-  const register = (email: string, password: string, phone: string, referralCode?: string) =>
-    toResult(() => authApi.register(email.trim(), password, phone.trim(), referralCode), setUser);
+  const register = async (email: string, password: string, phone: string, referralCode?: string): Promise<AuthResult> => {
+    try {
+      const res = await authApi.register(email.trim(), password, phone.trim(), referralCode);
+      if ('access_token' in res) {
+        tokenStore.set(res.access_token);
+        setUser(res.user);
+        return { success: true, user: res.user };
+      }
+      return { success: true, pendingVerification: true, message: res.message };
+    } catch (e) {
+      return { success: false, message: e instanceof ApiError ? e.message : 'Something went wrong.' };
+    }
+  };
+
+  const verifyEmail = (token: string) => toResult(() => authApi.verifyEmail(token), setUser);
+
+  const resendVerification = async (email: string): Promise<AuthResult> => {
+    try {
+      const res = await authApi.resendVerification(email.trim());
+      return { success: true, message: res.message };
+    } catch (e) {
+      return { success: false, message: e instanceof ApiError ? e.message : 'Something went wrong.' };
+    }
+  };
 
   const logout = () => {
     tokenStore.set(null);
@@ -59,7 +91,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ isAuthenticated: !!user, isLoading, user, login, register, logout, setUser }}>
+    <AuthContext.Provider value={{ isAuthenticated: !!user, isLoading, user, login, register, verifyEmail, resendVerification, logout, setUser }}>
       {children}
     </AuthContext.Provider>
   );

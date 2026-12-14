@@ -24,8 +24,11 @@ import { AdminDashboard } from './components/admin/AdminDashboard';
 import { AdvertiserDashboard } from './components/advertiser/AdvertiserDashboard';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 
+// Verification tokens already submitted this page load (module scope survives StrictMode's double effect).
+const verifyHandled = new Set<string>();
+
 export default function App() {
-  const { isAuthenticated, isLoading, logout } = useAuth();
+  const { isAuthenticated, isLoading, logout, verifyEmail } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const goToDashboard = () => navigate('/dashboard');
@@ -59,6 +62,24 @@ export default function App() {
     logout();
     navigate('/');
   };
+
+  // Landing from the confirmation email (/?verify=<token>): confirm the address and sign the user in.
+  useEffect(() => {
+    const token = new URLSearchParams(location.search).get('verify');
+    if (!token || verifyHandled.has(token)) return; // the token is single-use; StrictMode runs effects twice
+    verifyHandled.add(token);
+    navigate(location.pathname, { replace: true });
+    verifyEmail(token).then((res) => {
+      if (res.success && res.user) {
+        setToastMessage({ text: `Email confirmed. Welcome ${res.user.email}!`, showAction: true });
+        goToDashboard();
+      } else {
+        setToastMessage({ text: res.message ?? 'That confirmation link is invalid or has expired.' });
+        handleOpenAuth('login');
+      }
+      setTimeout(() => setToastMessage(null), 6000);
+    });
+  }, [location.search]);
 
   // Visiting /dashboard while signed out redirects here and opens the login modal.
   useEffect(() => {

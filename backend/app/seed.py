@@ -130,7 +130,8 @@ def run() -> None:
                 u.ban_reason = None
             if u is None:
                 u = User(email=email, username=username, password_hash=hash_password(password), role=role,
-                         kyc_status=kyc, full_name=username.title(), phone=phone)
+                         kyc_status=kyc, full_name=username.title(), phone=phone,
+                         email_verified_at=datetime.now(UTC))
                 s.add(u)
                 s.flush()
             return u

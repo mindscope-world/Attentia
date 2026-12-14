@@ -54,6 +54,12 @@ class User(IdMixin, TimestampMixin, Base):
     sandbox_current_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     two_factor_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Set when the owner clicks the confirmation link emailed at sign-up. Unverified accounts cannot sign in.
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Set when an admin bans the account (is_active is also False). Cleared on unban.
     banned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ban_reason: Mapped[str | None] = mapped_column(String(300))
+
+    @property
+    def email_verified(self) -> bool:
+        return self.email_verified_at is not None
