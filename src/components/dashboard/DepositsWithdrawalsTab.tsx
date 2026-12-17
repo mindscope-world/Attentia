@@ -602,7 +602,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                   <div className="p-3 bg-[#0f2a1c] rounded-xl border border-emerald-500/60">
-                    <span className="text-sm font-extrabold text-emerald-400 block tracking-wide">Send Money</span>
+                    <span className="text-sm font-extrabold text-emerald-400 block tracking-wide">Pochi La Biashara</span>
                     <span className="font-mono text-white text-sm select-all">{mpesa?.phone ?? '…'}</span>
                     <span className="text-[10px] text-[#8c94b7] block">{mpesa?.account_name}</span>
                   </div>
@@ -612,7 +612,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                   </div>
                 </div>
                 <ol className="text-[11px] text-[#8c94b7] list-decimal pl-4 space-y-0.5">
-                  <li>M-Pesa menu → Lipa na M-Pesa → <strong className="text-emerald-400">Send Money</strong> → enter the number above.</li>
+                  <li>M-Pesa menu → Lipa na M-Pesa → <strong className="text-emerald-400">Pochi La Biashara</strong> → enter the number above.</li>
                   <li>Enter the exact KES amount shown.</li>
                   <li>Tap “I've paid”. An admin is notified and verifies the payment. Adding your number and the 10-character code from the SMS (optional) speeds this up.</li>
                 </ol>
@@ -794,7 +794,7 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                 <div>
                   <label className="text-xs font-semibold text-[#8f96b9] block mb-2">Select payment method:</label>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {([['MPESA', 'KES · Send Money'], ['CRYPTO', 'USDT · Pay on secure checkout']] as const).filter(([net]) => net === 'MPESA' || cryptoDepositAllowed).map(([net, sub]) => (
+                    {([['MPESA', 'KES · Pochi La Biashara'], ['CRYPTO', 'USDT · Pay on secure checkout']] as const).filter(([net]) => net === 'MPESA' || cryptoDepositAllowed).map(([net, sub]) => (
                       <button
                         key={net}
                         type="button"

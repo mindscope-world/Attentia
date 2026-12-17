@@ -153,7 +153,7 @@ export const AdminFunds: React.FC<{ notify: (msg: string, error?: boolean) => vo
         }
       >
         <div className="grid sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
-          <Field label="Send Money number participants pay">
+          <Field label="Pochi La Biashara number participants pay">
             <input
               className={inputCls}
               inputMode="tel"
