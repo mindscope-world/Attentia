@@ -1,5 +1,5 @@
 // Cloudflare Pages Function: forwards /api/* to the Fly.io backend so the SPA keeps using same-origin
-// relative URLs (no CORS). Set API_ORIGIN in Pages → Settings → Variables (e.g. https://attentia-api.fly.dev).
+// relative URLs (no CORS). Set API_ORIGIN in Pages → Settings → Variables (e.g. https://rewardlyglobal.fly.dev).
 interface Env { API_ORIGIN: string }
 
 export const onRequest: PagesFunction<Env> = async ({ request, env }) => {

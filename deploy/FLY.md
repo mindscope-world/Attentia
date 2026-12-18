@@ -10,7 +10,7 @@ fly launch --no-deploy --copy-config          # uses backend/fly.toml; answer "n
 
 # Datastores
 fly mpg create                                # Fly Managed Postgres (or: fly postgres create)
-fly mpg attach <cluster> -a attentia-api      # sets DATABASE_URL (must be postgresql+asyncpg://… — fix via secret if needed)
+fly mpg attach <cluster> -a rewardlyglobal      # sets DATABASE_URL (must be postgresql+asyncpg://… — fix via secret if needed)
 #  Redis: create a free Upstash Redis (fly redis create, or upstash.com) and use its URL below.
 #  Object storage: Cloudflare R2 (S3 API, 10 GB free) replaces SeaweedFS.
 
@@ -30,7 +30,7 @@ fly scale count app=1 worker=1 beat=1         # beat MUST stay at exactly 1
 
 ## 2. Frontend on Cloudflare Pages
 - Connect the GitHub repo; build command `npm run build`, output directory `dist`.
-- Pages → Settings → Variables: `API_ORIGIN=https://attentia-api.fly.dev`
+- Pages → Settings → Variables: `API_ORIGIN=https://rewardlyglobal.fly.dev`
 - `functions/api/[[path]].ts` proxies `/api/*` to Fly. Then update `FRONTEND_URL` / `CORS_ORIGINS` in
   `backend/fly.toml` to the real Pages domain and redeploy.
 - SPA fallback: Pages serves `index.html` for unknown paths automatically when no 404.html exists.
