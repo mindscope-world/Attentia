@@ -121,7 +121,9 @@ class Settings(BaseSettings):
 
     @property
     def sync_database_url(self) -> str:
-        return self.database_url.replace("+asyncpg", "+psycopg")
+        return (self.database_url
+                .replace("+asyncpg", "+psycopg")
+                .replace("ssl=require", "sslmode=require"))
 
     @property
     def is_dev(self) -> bool:
