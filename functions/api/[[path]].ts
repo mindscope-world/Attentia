@@ -1,6 +1,6 @@
 // Cloudflare Pages Function: forwards /api/* to the Render backend so the SPA keeps using
 // same-origin relative URLs (no CORS).
-const API_ORIGIN = "https://attentia-api.onrender.com";
+const API_ORIGIN = "https://attentia.onrender.com";
 
 export const onRequest: PagesFunction = async ({ request }) => {
   const url = new URL(request.url);
