@@ -49,11 +49,11 @@ services:
       - key: DATABASE_URL
         value: postgresql+asyncpg://USER:PASS@<NEON_DIRECT_HOST>/DBNAME?ssl=require
       - key: REDIS_URL
-        value: <RENDER_KV_URL or UPSTASH_FREE_REDIS_URL>
+        value: redis://red-dcipq2qvcj2c73c5uhm0:6379
       - key: CELERY_BROKER_URL
-        value: <SAME_REDIS_URL>
+        value: redis://red-dcipq2qvcj2c73c5uhm0:6379
       - key: CELERY_RESULT_BACKEND
-        value: <SAME_REDIS_URL>
+        value: redis://red-dcipq2qvcj2c73c5uhm0:6379
       - key: ENV
         value: production
       - key: JWT_ALGORITHM
@@ -97,7 +97,7 @@ services:
       - key: SMTP_PASSWORD
         value: <SMTP_PASSWORD>
       - key: EMAIL_FROM
-        value: "Rewardly <no-reply@yourdomain.com>"
+        value: "Rewardly <rewardlyglobal@gmail.com>"
     # Free tier: run migrations, then worker with embedded beat, then the API.
     # Everything in one process — no separate paid worker/beat services.
     startCommand: sh -c 'alembic upgrade head && (celery -A app.core.celery_app worker -B -s /tmp/celerybeat-schedule -Q default,media -l info --concurrency 1 &) && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000} --proxy-headers'

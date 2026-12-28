@@ -135,8 +135,14 @@ async def login(body: LoginIn, session: DbSession) -> TokenOut:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid username/email or password.")
     if not user.is_active:
         # Only revealed once the password is correct, so this can't be used to probe for accounts.
+        detail = (
+            f"Your account has been suspended. {user.ban_reason}"
+            if user.ban_reason
+            else "Your account has been suspended. Please contact support to have it reviewed."
+        )
         raise HTTPException(
-            status.HTTP_403_FORBIDDEN, "Your account has been suspended. Please contact support to have it reviewed."
+            status.HTTP_403_FORBIDDEN,
+            {"code": "account_suspended", "message": detail},
         )
     if user.email_verified_at is None:
         # After the password check, like the suspension notice, so it cannot be used to probe for accounts.
