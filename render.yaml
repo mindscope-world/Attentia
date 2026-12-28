@@ -88,7 +88,7 @@ services:
       - key: YOUTUBE_API_KEY
         value: <YOUTUBE_API_KEY>
       - key: REQUIRE_EMAIL_VERIFICATION
-        value: "true"
+        value: "false"
       - key: SMTP_HOST
         value: <SMTP_HOST>
       - key: SMTP_PORT
