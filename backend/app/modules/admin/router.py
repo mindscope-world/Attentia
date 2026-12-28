@@ -11,6 +11,7 @@ import logging
 from sqlalchemy import String, cast, delete, func, or_, select, update
 
 from app.core import cache
+from app.core.security import hash_password
 from app.modules.campaigns.models import Campaign
 from app.modules.payments.models import Deposit, DepositStatus, Network, Withdrawal
 from app.modules.rewards.models import EntryType, LedgerAccount, LedgerEntry
@@ -70,6 +71,10 @@ class AdjustIn(BaseModel):
     # Positive credits the user's withdrawable balance, negative debits it.
     amount: Decimal = Field(max_digits=18, decimal_places=2)
     reason: str = Field(min_length=3, max_length=250)
+
+
+class AdminResetPasswordIn(BaseModel):
+    new_password: str = Field(min_length=8, max_length=128)
 
 
 class AdminDepositOut(BaseModel):
@@ -176,6 +181,19 @@ async def unban_user(user_id: uuid.UUID, _: AdminUser, session: DbSession):
     user.is_active = True
     user.banned_at = None
     user.ban_reason = None
+    await session.commit()
+    return user
+
+
+@router.post("/users/{user_id}/reset-password", response_model=AdminUserOut)
+async def admin_reset_password(
+    user_id: uuid.UUID, body: AdminResetPasswordIn, admin: AdminUser, session: DbSession
+):
+    """Admin sets a new password for a user. No email token required — useful when email is unavailable."""
+    user = await _get_user(session, user_id)
+    if user.role == Role.admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Demote an admin before resetting their password")
+    user.password_hash = hash_password(body.new_password)
     await session.commit()
     return user
 

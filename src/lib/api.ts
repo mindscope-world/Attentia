@@ -128,6 +128,9 @@ export const authApi = {
     }),
   verifyEmail: (token: string) => api.post<TokenResponse>('/auth/verify-email', { token }),
   resendVerification: (email: string) => api.post<{ message: string }>('/auth/resend-verification', { email }),
+  forgotPassword: (email: string) => api.post<{ message: string }>('/auth/forgot-password', { email }),
+  resetPassword: (token: string, newPassword: string) =>
+    api.post<{ message?: string }>('/auth/reset-password', { token, new_password: newPassword }),
   me: () => api.get<ApiUser>('/users/me'),
 };
 
