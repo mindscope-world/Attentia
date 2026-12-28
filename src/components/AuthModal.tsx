@@ -8,6 +8,8 @@ interface AuthModalProps {
   isOpen: boolean;
   mode: 'login' | 'register';
   defaultTier?: 'starter' | 'growth' | 'pro';
+  resetToken?: string | null;
+  onResetComplete?: () => void;
   onClose: () => void;
   onSuccess: (email: string, tier: string) => void;
 }
@@ -16,10 +18,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   mode: initialMode,
   defaultTier = 'growth',
+  resetToken,
+  onResetComplete,
   onClose,
   onSuccess,
 }) => {
-  const { login, register, resendVerification } = useAuth();
+  const { login, register, resendVerification, forgotPassword, resetPassword } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [selectedTier, setSelectedTier] = useState<'starter' | 'growth' | 'pro'>(defaultTier);
   const [email, setEmail] = useState('');
@@ -34,6 +38,37 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [awaitingEmail, setAwaitingEmail] = useState<string | null>(null);
   const [needsVerification, setNeedsVerification] = useState(false);
   const [resendNote, setResendNote] = useState<string | null>(null);
+  // Forgot password flow
+  const [forgotMode, setForgotMode] = useState<'idle' | 'email' | 'sent' | 'reset'>('idle');
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotSubmitting, setForgotSubmitting] = useState(false);
+  const [forgotNote, setForgotNote] = useState<string | null>(null);
+  const [resetPasswordToken, setResetPasswordToken] = useState<string | null>(null);
+  const [resetPasswordSubmitting, setResetPasswordSubmitting] = useState(false);
+  const [resetPasswordNote, setResetPasswordNote] = useState<string | null>(null);
+
+  // When the modal opens with a reset token (from the password reset email link),
+  // go straight to the reset password form with the token pre-filled.
+  React.useEffect(() => {
+    if (resetToken) {
+      setResetPasswordToken(resetToken);
+      setForgotMode('reset');
+      setMode('login');
+    }
+  }, [resetToken]);
+
+  // Reset forgot-password state when the modal closes so it doesn't leak into
+  // the next open.
+  React.useEffect(() => {
+    if (!isOpen) {
+      setForgotMode('idle');
+      setForgotEmail('');
+      setForgotNote(null);
+      setResetPasswordToken(null);
+      setResetPasswordNote(null);
+      setPassword('');
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -41,6 +76,41 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setResendNote(null);
     const res = await resendVerification(address);
     setResendNote(res.message ?? (res.success ? 'Sent.' : 'Could not resend. Try again shortly.'));
+  };
+
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setForgotNote(null);
+    setForgotSubmitting(true);
+    const res = await forgotPassword(forgotEmail.trim());
+    setForgotSubmitting(false);
+    if (res.success) {
+      setForgotMode('sent');
+      setForgotNote(res.message);
+    } else {
+      setForgotNote(res.message ?? 'Could not send reset link. Try again shortly.');
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetPasswordNote(null);
+    setResetPasswordSubmitting(true);
+    if (!resetPasswordToken) {
+      setResetPasswordNote('No reset token provided.');
+      setResetPasswordSubmitting(false);
+      return;
+    }
+    const res = await resetPassword(resetPasswordToken, password);
+    setResetPasswordSubmitting(false);
+    if (res.success) {
+      setResetPasswordNote(res.message ?? 'Password reset successfully. You can now log in.');
+      setForgotMode('sent');
+      setPassword('');
+      onResetComplete?.();
+    } else {
+      setResetPasswordNote(res.message ?? 'Could not reset password. Try again shortly.');
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -303,6 +373,98 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </>
             )}
           </button>
+
+          {forgotMode === 'idle' && (
+            <button
+              type="button"
+              onClick={() => { setMode('login'); setForgotMode('email'); }}
+              className="text-[11px] text-[#a589ff] hover:text-white underline cursor-pointer mt-2"
+            >
+              Forgot your password?
+            </button>
+          )}
+
+          {mode === 'login' && forgotMode === 'email' && (
+            <div className="space-y-3 mt-3">
+              <label className="text-xs font-semibold text-[#8f96b9] block mb-1">
+                Email Address:
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-[#5e6587] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  className="w-full bg-[#0b0c16] border border-[#242747] rounded-xl py-2.5 pl-9 pr-3 text-white text-xs focus:border-[#7c5cfc] outline-none placeholder:text-[#4d5371]"
+                />
+              </div>
+              {forgotNote && (
+                <div className={`text-xs rounded-xl px-3 py-2 ${forgotMode === 'sent' ? 'text-[#4ade80] bg-[#4ade80]/10 border-[#4ade80]/30' : 'text-red-300 bg-red-500/10 border border-red-500/30'}`}>
+                  {forgotNote}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={handleForgotPassword}
+                disabled={forgotSubmitting}
+                className="w-full py-2.5 rounded-xl bg-[#1c1e36] border border-[#242747] text-[#7e85a6] text-xs font-semibold hover:bg-[#25284e] hover:text-white transition-all disabled:opacity-50"
+              >
+                {forgotSubmitting ? 'Sending...' : 'Send reset link'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setForgotMode('idle')}
+                className="text-[11px] text-[#61688b] hover:text-white underline cursor-pointer mt-1"
+              >
+                Back to login
+              </button>
+            </div>
+          )}
+
+          {mode === 'login' && forgotMode === 'reset' && (
+            <div className="space-y-3 mt-3">
+              <h4 className="text-xs font-semibold text-white">Reset Password</h4>
+              <label className="text-xs font-semibold text-[#8f96b9] block mb-1">
+                New Password:
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-[#5e6587] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  required
+                  autoComplete="new-password"
+                  minLength={8}
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full bg-[#0b0c16] border border-[#242747] rounded-xl py-2.5 pl-9 pr-3 text-white text-xs focus:border-[#7c5cfc] outline-none placeholder:text-[#4d5371]"
+                />
+              </div>
+              {resetPasswordNote && (
+                <div className={`text-xs rounded-xl px-3 py-2 ${resetPasswordNote.includes('successfully') ? 'text-[#4ade80] bg-[#4ade80]/10 border-[#4ade80]/30' : 'text-red-300 bg-red-500/10 border border-red-500/30'}`}>
+                  {resetPasswordNote}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={handleResetPassword}
+                disabled={resetPasswordSubmitting}
+                className="w-full py-2.5 rounded-xl bg-[#1c1e36] border border-[#242747] text-[#7e85a6] text-xs font-semibold hover:bg-[#25284e] hover:text-white transition-all disabled:opacity-50"
+              >
+                {resetPasswordSubmitting ? 'Resetting...' : 'Reset Password'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setForgotMode('idle')}
+                className="text-[11px] text-[#61688b] hover:text-white underline cursor-pointer mt-1"
+              >
+                Back to login
+              </button>
+            </div>
+          )}
         </form>
 
         <div className="mt-4 pt-4 border-t border-[#1c1e36] flex items-center justify-end">

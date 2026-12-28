@@ -22,6 +22,8 @@ interface AuthContextType {
   register: (email: string, password: string, phone: string, referralCode?: string) => Promise<AuthResult>;
   verifyEmail: (token: string) => Promise<AuthResult>;
   resendVerification: (email: string) => Promise<AuthResult>;
+  forgotPassword: (email: string) => Promise<AuthResult>;
+  resetPassword: (token: string, newPassword: string) => Promise<AuthResult>;
   logout: () => void;
   /** Replace the cached user after a profile change. */
   setUser: (user: ApiUser) => void;
@@ -85,13 +87,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const forgotPassword = async (email: string): Promise<AuthResult> => {
+    try {
+      const res = await authApi.forgotPassword(email.trim());
+      return { success: true, message: res.message };
+    } catch (e) {
+      return { success: false, message: e instanceof ApiError ? e.message : 'Something went wrong.' };
+    }
+  };
+
+  const resetPassword = async (token: string, newPassword: string): Promise<AuthResult> => {
+    try {
+      await authApi.resetPassword(token, newPassword);
+      return { success: true, message: 'Password reset successfully. You can now log in.' };
+    } catch (e) {
+      return { success: false, message: e instanceof ApiError ? e.message : 'Something went wrong.' };
+    }
+  };
+
   const logout = () => {
     tokenStore.set(null);
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ isAuthenticated: !!user, isLoading, user, login, register, verifyEmail, resendVerification, logout, setUser }}>
+    <AuthContext.Provider value={{ isAuthenticated: !!user, isLoading, user, login, register, verifyEmail, resendVerification, forgotPassword, resetPassword, logout, setUser }}>
       {children}
     </AuthContext.Provider>
   );

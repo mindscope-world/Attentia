@@ -12,6 +12,9 @@ PW = "Passw0rd!x"
 @pytest.fixture(autouse=True)
 def verification_on(monkeypatch):
     monkeypatch.setattr(settings, "require_email_verification", True)
+    # Pretend SMTP is configured so the verification-email flow below stays
+    # exercised; the no-SMTP auto-verify path is tested separately.
+    monkeypatch.setattr(settings, "smtp_host", "smtp.example.com")
 
 
 @pytest.fixture
@@ -95,3 +98,16 @@ async def test_resend_is_generic_and_rate_limited(client, outbox):
 async def test_seeded_accounts_are_verified(client):
     r = await client.post("/auth/login", json={"identifier": "demo", "password": "demo-password"})
     assert r.status_code == 200
+
+
+async def test_register_auto_verifies_and_issues_token_when_smtp_unavailable(client, monkeypatch):
+    """With verification on but no SMTP host, the link can't be delivered, so
+    the account is auto-verified and a token is issued on signup."""
+    monkeypatch.setattr(settings, "smtp_host", "")
+    r = await _register(client)
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert "access_token" in body and body["user"]["email_verified"] is True
+    # The new user can log in straight away — no confirmation link needed.
+    r = await client.post("/auth/login", json={"identifier": EMAIL, "password": PW})
+    assert r.status_code == 200, r.text

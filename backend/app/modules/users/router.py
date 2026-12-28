@@ -79,6 +79,14 @@ async def register(body: RegisterIn, session: DbSession) -> TokenOut | Verificat
     await session.commit()
     if not settings.require_email_verification:
         return _token_for(user)
+    # The confirmation link is sent by email, so without an SMTP host it can
+    # never reach a real user. Auto-verify the account and issue a token so
+    # sign-up works in environments that cannot send mail. Once SMTP is
+    # configured, the email flow below applies and verification is required.
+    if not settings.smtp_host:
+        user.email_verified_at = datetime.now(UTC)
+        await session.commit()
+        return _token_for(user)
     await send_verification_email(user)  # failure is logged; the user can ask for another link
     return VerificationPendingOut(
         email=user.email,

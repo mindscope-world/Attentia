@@ -35,6 +35,7 @@ export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('register');
   const [selectedTier, setSelectedTier] = useState<'starter' | 'growth' | 'pro'>('growth');
+  const [resetToken, setResetToken] = useState<string | null>(null);
 
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [legalTitle, setLegalTitle] = useState('');
@@ -79,6 +80,16 @@ export default function App() {
       }
       setTimeout(() => setToastMessage(null), 6000);
     });
+  }, [location.search]);
+
+  // Landing from the password reset email (/?reset=<token>): open the login modal in forgot-password mode with the token pre-filled.
+  useEffect(() => {
+    const token = new URLSearchParams(location.search).get('reset');
+    if (!token) return;
+    setResetToken(token);
+    navigate(location.pathname, { replace: true });
+    setAuthMode('login');
+    setAuthModalOpen(true);
   }, [location.search]);
 
   // Visiting /dashboard while signed out redirects here and opens the login modal.
@@ -245,6 +256,8 @@ export default function App() {
             isOpen={authModalOpen}
             mode={authMode}
             defaultTier={selectedTier}
+            resetToken={resetToken}
+            onResetComplete={() => setResetToken(null)}
             onClose={() => setAuthModalOpen(false)}
             onSuccess={handleAuthSuccess}
           />
