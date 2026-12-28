@@ -3,7 +3,8 @@
 # Free-tier layout:
 #   - FastAPI + Celery worker + Celery beat: ONE Render free web service (Docker, backend/)
 #   - Postgres: Neon free (project silent-mud-70289227, org org-soft-queen-32892641)
-#   - Redis: Render free Key Value OR Upstash free (placeholder below)
+#   - Redis: Render free Key Value = Celery broker + result backend (same region: frankfurt)
+#   - Redis: Upstash free = app cache (REDIS_URL), persistence included
 #   - Files: Cloudflare R2 (unchanged)
 #   - Frontend: Cloudflare Pages (unchanged)
 #
@@ -43,13 +44,13 @@ services:
     dockerfilePath: Dockerfile
     dockerContext: .
     plan: free
-    region: oregon
+    region: frankfurt
     healthCheckPath: /api/v1/health/live
     envVars:
       - key: DATABASE_URL
         value: postgresql+asyncpg://USER:PASS@<NEON_DIRECT_HOST>/DBNAME?ssl=require
       - key: REDIS_URL
-        value: redis://red-dcipq2qvcj2c73c5uhm0:6379
+        value: <UPSTASH_FREE_REDIS_URL>
       - key: CELERY_BROKER_URL
         value: redis://red-dcipq2qvcj2c73c5uhm0:6379
       - key: CELERY_RESULT_BACKEND
