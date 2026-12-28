@@ -15,6 +15,7 @@ from app.core.phone import normalise_phone
 from app.core.security import (
     create_access_token,
     decode_email_verification_token,
+    decode_password_reset_token,
     hash_password,
     verify_password,
 )
@@ -24,16 +25,19 @@ from app.modules.users.models import User
 from app.modules.users.schemas import (
     AdminUserUpdateIn,
     ChangePasswordIn,
+    DeleteAccountIn,
+    ForgotPasswordIn,
     LoginIn,
     RegisterIn,
     ResendVerificationIn,
+    ResetPasswordIn,
     TokenOut,
     UserOut,
     UserUpdateIn,
     VerificationPendingOut,
     VerifyEmailIn,
 )
-from app.modules.users.service import UserExistsError, authenticate, create_user, send_verification_email
+from app.modules.users.service import UserExistsError, authenticate, create_user, send_password_reset_email, send_verification_email
 
 log = logging.getLogger(__name__)
 
@@ -126,6 +130,41 @@ async def resend_verification(body: ResendVerificationIn, session: DbSession) ->
         if allowed:
             await send_verification_email(user)
     return {"message": "If that account is awaiting confirmation, a new link is on its way."}
+
+
+RESET_COOLDOWN_SECONDS = 60
+
+
+@auth_router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED)
+async def forgot_password(body: ForgotPasswordIn, session: DbSession) -> dict[str, str]:
+    """Always answers the same way, so it cannot be used to discover which emails have accounts."""
+    email = body.email.strip().lower()
+    user = await session.scalar(select(User).where(User.email == email))
+    if user is not None and user.is_active:
+        allowed = True
+        try:
+            allowed = bool(await get_redis().set(f"reset:{email}", "1", ex=RESET_COOLDOWN_SECONDS, nx=True))
+        except aioredis.RedisError:
+            pass  # no rate limit rather than no email
+        if allowed:
+            await send_password_reset_email(user)
+    return {"message": "If that account exists, a password reset link is on its way."}
+
+
+@auth_router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
+async def reset_password(body: ResetPasswordIn, session: DbSession) -> None:
+    bad = HTTPException(status.HTTP_400_BAD_REQUEST, "This reset link is invalid or has expired. Request a new one.")
+    try:
+        payload = decode_password_reset_token(body.token)
+        user = await session.get(User, uuid.UUID(payload["sub"]))
+    except (jwt.PyJWTError, KeyError, ValueError):
+        raise bad
+    if user is None or user.email != payload.get("email"):
+        raise bad
+    if not user.is_active:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Your account has been suspended. Please contact support.")
+    user.password_hash = hash_password(body.new_password)
+    await session.commit()
 
 
 @auth_router.post("/login", response_model=TokenOut)
@@ -224,6 +263,15 @@ async def change_password(body: ChangePasswordIn, user: CurrentUser, session: Db
     if body.current_password == body.new_password:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choose a password you have not used before.")
     user.password_hash = hash_password(body.new_password)
+    await session.commit()
+
+
+@users_router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_me(body: DeleteAccountIn, user: CurrentUser, session: DbSession) -> None:
+    """Delete the authenticated user's own account. Requires current password confirmation."""
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is incorrect.")
+    await session.delete(user)
     await session.commit()
 
 

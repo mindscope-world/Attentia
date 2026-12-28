@@ -69,6 +69,19 @@ class ResendVerificationIn(BaseModel):
     email: EmailStr
 
 
+class ForgotPasswordIn(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordIn(BaseModel):
+    token: str = Field(min_length=10, max_length=2000)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class DeleteAccountIn(BaseModel):
+    current_password: str
+
+
 class UserUpdateIn(BaseModel):
     full_name: str | None = Field(default=None, max_length=200)
     phone: str | None = Field(default=None, max_length=20)

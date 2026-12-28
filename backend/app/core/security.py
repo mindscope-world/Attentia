@@ -35,6 +35,7 @@ def decode_access_token(token: str) -> dict[str, Any]:
 
 
 _VERIFY_TYP = "verify_email"
+_RESET_TYP = "reset_password"
 
 
 def create_email_verification_token(user_id: str, email: str) -> str:
@@ -54,5 +55,26 @@ def decode_email_verification_token(token: str) -> dict[str, Any]:
     """Raises jwt.PyJWTError when invalid/expired, or when it is not a verification token (e.g. a login token)."""
     payload = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
     if payload.get("typ") != _VERIFY_TYP:
+        raise jwt.InvalidTokenError("wrong token type")
+    return payload
+
+
+def create_password_reset_token(user_id: str, email: str) -> str:
+    """Signed, short-lived token for password reset. Bound to the email."""
+    now = datetime.now(UTC)
+    payload = {
+        "sub": user_id,
+        "email": email,
+        "typ": _RESET_TYP,
+        "iat": now,
+        "exp": now + timedelta(hours=1),
+    }
+    return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+
+
+def decode_password_reset_token(token: str) -> dict[str, Any]:
+    """Raises jwt.PyJWTError when invalid/expired, or when it is not a reset token."""
+    payload = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+    if payload.get("typ") != _RESET_TYP:
         raise jwt.InvalidTokenError("wrong token type")
     return payload

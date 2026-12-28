@@ -5,7 +5,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.mailer import send_email
-from app.core.security import create_email_verification_token, hash_password, verify_password
+from app.core.security import (
+    create_email_verification_token,
+    create_password_reset_token,
+    hash_password,
+    verify_password,
+)
 from app.modules.users.models import Role, User
 
 
@@ -89,3 +94,20 @@ async def send_verification_email(user: User) -> bool:
         f"<p>This link expires in {hours} hours. If you did not sign up, you can ignore this email.</p>"
     )
     return await send_email(user.email, "Confirm your Rewardly email", text, html)
+
+
+async def send_password_reset_email(user: User) -> bool:
+    """Email a one-time password reset link to the user."""
+    token = create_password_reset_token(str(user.id), user.email)
+    link = f"{settings.frontend_url.rstrip('/')}/?reset={token}"
+    name = user.full_name or user.username
+    text = (
+        f"Hi {name},\n\nReset your Rewardly password:\n\n{link}\n\n"
+        f"This link expires in 1 hour. If you did not request this, you can ignore this email."
+    )
+    html = (
+        f"<p>Hi {name},</p><p>Reset your Rewardly password:</p>"
+        f'<p><a href="{link}">Reset my password</a></p>'
+        f"<p>This link expires in 1 hour. If you did not request this, you can ignore this email.</p>"
+    )
+    return await send_email(user.email, "Reset your Rewardly password", text, html)
