@@ -164,6 +164,8 @@ export interface PackageUpdate {
   referral_min_invites?: number;
   /** Of those, how many must have made a confirmed deposit (per tier). */
   referral_min_depositors?: number;
+  /** Free videos a user on this tier can watch (in addition to the daily paid quota). */
+  free_ads?: number;
 }
 
 export interface AdminEarnings {

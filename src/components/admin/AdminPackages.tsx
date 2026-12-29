@@ -11,6 +11,7 @@ interface Draft {
   referral_commission_pct: string; // shown as a percentage, stored as a fraction
   referral_min_invites: string;
   referral_min_depositors: string;
+  free_ads: string;
   is_active: boolean;
 }
 
@@ -22,6 +23,7 @@ const toDraft = (p: ApiPackageFull & { min_withdrawal?: string; withdrawal_fee_p
   referral_commission_pct: String(+(Number(p.referral_commission_pct ?? 0) * 100).toFixed(2)),
   referral_min_invites: String(p.referral_min_invites ?? 3),
   referral_min_depositors: String(p.referral_min_depositors ?? 2),
+  free_ads: String(p.free_ads ?? 0),
   is_active: p.is_active,
 });
 
@@ -52,12 +54,14 @@ export const AdminPackages: React.FC<{ notify: (msg: string, error?: boolean) =>
     const commission = Number(d.referral_commission_pct);
     const minInvites = Number(d.referral_min_invites);
     const minDepositors = Number(d.referral_min_depositors);
+    const freeAds = Number(d.free_ads);
     if (
       !(price > 0) || !Number.isInteger(quota) || quota <= 0 || minW < 0 || !(fee >= 0 && fee < 100) ||
       !(commission >= 0 && commission <= 100) || !Number.isInteger(minInvites) || minInvites < 0 ||
-      !Number.isInteger(minDepositors) || minDepositors < 0 || minDepositors > minInvites
+      !Number.isInteger(minDepositors) || minDepositors < 0 || minDepositors > minInvites ||
+      !Number.isInteger(freeAds) || freeAds < 0
     ) {
-      notify('Check the values: price and daily tasks above 0, fee/commission between 0-100%, deposits required cannot exceed invites required.', true);
+      notify('Check the values: price and daily tasks above 0, fee/commission between 0-100%, deposits required cannot exceed invites required, free videos must be a whole number.', true);
       return;
     }
     setSaving(p.id);
@@ -70,6 +74,7 @@ export const AdminPackages: React.FC<{ notify: (msg: string, error?: boolean) =>
         referral_commission_pct: (commission / 100).toFixed(4),
         referral_min_invites: minInvites,
         referral_min_depositors: minDepositors,
+        free_ads: freeAds,
         is_active: d.is_active,
       });
       notify(`${p.name} updated.`);
@@ -244,6 +249,9 @@ export const AdminPackages: React.FC<{ notify: (msg: string, error?: boolean) =>
                 </Field>
                 <Field label="…of whom must deposit (per tier)">
                   <input className={inputCls} type="number" min="0" step="1" value={d.referral_min_depositors} onChange={(e) => set(p.id, { referral_min_depositors: e.target.value })} />
+                </Field>
+                <Field label="Free videos (per tier)">
+                  <input className={inputCls} type="number" min="0" step="1" value={d.free_ads} onChange={(e) => set(p.id, { free_ads: e.target.value })} />
                 </Field>
                 <label className="flex items-center gap-2 text-xs text-[#aab1d3] cursor-pointer">
                   <input type="checkbox" checked={d.is_active} onChange={(e) => set(p.id, { is_active: e.target.checked })} />

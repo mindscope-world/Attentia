@@ -76,7 +76,7 @@ def daily_quota(session: Session, user_id: uuid.UUID) -> tuple[Subscription | No
             Interaction.trial.is_(False),
         )
     )
-    quota = sub.package.daily_quota if sub else 0
+    quota = (sub.package.daily_quota + sub.package.free_ads) if sub else 0
     return sub, quota, int(used or 0)
 
 

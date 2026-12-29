@@ -26,6 +26,8 @@ class Package(IdMixin, TimestampMixin, Base):
     referral_commission_pct: Mapped[Decimal] = mapped_column(Numeric(6, 4), default=Decimal(0))
     referral_min_invites: Mapped[int] = mapped_column(Integer, default=3)
     referral_min_depositors: Mapped[int] = mapped_column(Integer, default=2)
+    # Number of free videos a user on this tier can watch (above the daily paid quota).
+    free_ads: Mapped[int] = mapped_column(Integer, default=0)
     description: Mapped[str | None] = mapped_column(String(500))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
