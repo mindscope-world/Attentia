@@ -421,6 +421,7 @@ def withdrawal_blockers(session: Session, user: User) -> list[str]:
     """Everything currently stopping this user from withdrawing, in plain words (empty = allowed)."""
     from app.modules.verification.service import daily_quota
 
+    sub, _, _ = daily_quota(session, user.id)
     rules = get_rules(session, sub.package if sub else None)
     out: list[str] = []
     invitees = referral_invitees(session, user.id)
@@ -433,7 +434,6 @@ def withdrawal_blockers(session: Session, user: User) -> list[str]:
         out.append("Add your phone number in Settings.")
     if user.kyc_status != KycStatus.verified:
         out.append("Identity verification is required before withdrawing.")
-    sub, _, _ = daily_quota(session, user.id)
     if sub is None:
         out.append("An active participation package is required. Subscribe to a package first.")
     else:

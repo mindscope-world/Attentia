@@ -7,6 +7,9 @@ coverage/
 .env*
 !.env.example
 
+# Cloudflare Wrangler / Pages cache
+.wrangler/
+
 # Python
 __pycache__/
 *.pyc
