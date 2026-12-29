@@ -20,7 +20,7 @@ from app.modules.assets.models import AssetKind, AssetStatus
 from app.modules.campaigns.models import Campaign
 from app.modules.campaigns.defaults import AD_MAX_SECONDS, AD_UNLOCK_SECONDS
 from app.modules.campaigns.service import budget_remaining, is_live_clause, utc_today
-from app.modules.packages.models import Subscription, SubscriptionStatus
+from app.modules.packages.models import Package, Subscription, SubscriptionStatus
 from app.modules.rewards.service import credit_reward, lock_user, participant_reward
 from app.modules.verification.models import Interaction, InteractionStatus
 
@@ -76,7 +76,16 @@ def daily_quota(session: Session, user_id: uuid.UUID) -> tuple[Subscription | No
             Interaction.trial.is_(False),
         )
     )
-    quota = (sub.package.daily_quota + sub.package.free_ads) if sub else 0
+    if sub is not None:
+        # Subscribed user: paid daily quota plus this tier's free ads.
+        quota = sub.package.daily_quota + sub.package.free_ads
+    else:
+        # Free user (no active package): baseline of free ads from the entry tier,
+        # so new users can watch videos before deciding to subscribe.
+        default_pkg = session.scalar(
+            select(Package).order_by(Package.sort_order, Package.price).limit(1)
+        )
+        quota = default_pkg.free_ads if default_pkg else 0
     return sub, quota, int(used or 0)
 
 
