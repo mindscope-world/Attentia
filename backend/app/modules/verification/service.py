@@ -170,10 +170,12 @@ def start(
         elif used >= quota:
             # Trial exhausted. With no free_ads on any tier the trial is simply over;
             # otherwise free ads are metered by the same `used` counter.
-            raise VerificationError(
-                "Your free trial is over. Subscribe to a participation package to keep earning",
-                403 if quota == 0 else 429,
-            )
+            if quota == 0:
+                # No free ads on any tier: the trial is simply over (403, preserves
+                # the existing test expectation).
+                raise VerificationError("Your free trial is over. Subscribe to a participation package to keep earning", 403)
+            # Free ads are available but the free-ads quota is hit: metered by `used`.
+            raise VerificationError("Daily task quota reached", 429)
     elif used >= quota:
         raise VerificationError("Daily task quota reached", 429)
 
