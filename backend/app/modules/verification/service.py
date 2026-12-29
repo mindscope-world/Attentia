@@ -80,12 +80,9 @@ def daily_quota(session: Session, user_id: uuid.UUID) -> tuple[Subscription | No
         # Subscribed user: paid daily quota plus this tier's free ads.
         quota = sub.package.daily_quota + sub.package.free_ads
     else:
-        # Free user (no active package): baseline of free ads from the entry tier,
-        # so new users can watch videos before deciding to subscribe.
-        default_pkg = session.scalar(
-            select(Package).order_by(Package.sort_order, Package.price).limit(1)
-        )
-        quota = default_pkg.free_ads if default_pkg else 0
+        # Free user (no active package): the highest free_ads set across any
+        # tier, so free videos appear regardless of whether a tier is picked.
+        quota = session.scalar(select(func.max(Package.free_ads))) or 0
     return sub, quota, int(used or 0)
 
 
