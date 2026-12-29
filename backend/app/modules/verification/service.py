@@ -21,11 +21,25 @@ from app.modules.campaigns.models import Campaign
 from app.modules.campaigns.defaults import AD_MAX_SECONDS, AD_UNLOCK_SECONDS
 from app.modules.campaigns.service import budget_remaining, is_live_clause, utc_today
 from app.modules.packages.models import Package, Subscription, SubscriptionStatus
+from app.modules.payments.models import AppSetting
 from app.modules.rewards.service import credit_reward, lock_user, participant_reward
 from app.modules.verification.models import Interaction, InteractionStatus
 
 CLOCK_TOLERANCE_S = 1.5
 MAX_EVENTS = 2000
+
+# Admin-editable number of free videos a non-subscribed user can watch after the
+# trial is exhausted (set on the admin Packages / rules page). Unset falls back to
+# the highest free_ads set across any package tier.
+DAILY_QUOTA_KEY = "daily_quota"
+
+
+def _admin_daily_quota(session: Session) -> int | None:
+    """The admin-set daily free-video quota, or None when not configured."""
+    row = session.get(AppSetting, DAILY_QUOTA_KEY)
+    if row is not None and row.value.isdigit():
+        return int(row.value)
+    return None
 
 EventType = Literal["play", "pause", "progress", "seek", "ended", "hidden", "visible"]
 
@@ -80,9 +94,12 @@ def daily_quota(session: Session, user_id: uuid.UUID) -> tuple[Subscription | No
         # Subscribed user: paid daily quota plus this tier's free ads.
         quota = sub.package.daily_quota + sub.package.free_ads
     else:
-        # Free user (no active package): the highest free_ads set across any
-        # tier, so free videos appear regardless of whether a tier is picked.
-        quota = session.scalar(select(func.max(Package.free_ads))) or 0
+        # Free user (no active package): the admin-set daily_quota takes
+        # precedence; otherwise the highest free_ads set across any tier, so
+        # free videos appear regardless of whether a tier is picked.
+        quota = _admin_daily_quota(session)
+        if quota is None:
+            quota = session.scalar(select(func.max(Package.free_ads))) or 0
     return sub, quota, int(used or 0)
 
 
@@ -146,13 +163,21 @@ def start(
     sub, quota, used = daily_quota(session, user_id)
     trial = False
     if sub is None:
-        trial, _ = trial_status(session, user_id)
-        if not trial:
-            raise VerificationError("Your free trial is over. Subscribe to a participation package to keep earning", 403)
+        trial, trial_used = trial_status(session, user_id)
+        if trial:
+            # One-off free trial: `trial_ads` ads regardless of free_ads.
+            quota, used = settings.trial_ads, trial_used
+        elif used >= quota:
+            # Trial exhausted. With no free_ads on any tier the trial is simply over;
+            # otherwise free ads are metered by the same `used` counter.
+            raise VerificationError(
+                "Your free trial is over. Subscribe to a participation package to keep earning",
+                403 if quota == 0 else 429,
+            )
     elif used >= quota:
         raise VerificationError("Daily task quota reached", 429)
 
-    if campaign_id not in daily_selection(session, user_id, quota if sub is not None else settings.trial_ads):
+    if campaign_id not in daily_selection(session, user_id, quota):
         raise VerificationError("This ad is not in today's list. Ads change every day and do not repeat within a week", 403)
 
     today = utc_today()

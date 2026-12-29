@@ -21,6 +21,7 @@ from app.modules.rewards.models import EntryType, LedgerAccount, LedgerEntry
 from app.modules.rewards.service import post, q2
 from app.modules.users.deps import AdminUser, CurrentUser, DbSession
 from app.modules.users.models import User
+from app.modules.verification.service import DAILY_QUOTA_KEY
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/payments", tags=["payments"])
@@ -134,6 +135,14 @@ class FeesOut(BaseModel):
 class FeesIn(BaseModel):
     deposit_fee_pct: Decimal = Field(ge=0, le=50)
     withdrawal_fee_pct: Decimal | None = Field(default=None, ge=0, le=50)
+
+
+class DailyQuotaOut(BaseModel):
+    daily_quota: int = Field(description="Free videos a non-subscribed user can watch after the trial")
+
+
+class DailyQuotaIn(BaseModel):
+    daily_quota: int = Field(ge=0, le=1000, description="Free videos a non-subscribed user can watch after the trial")
 
 
 class ApproveIn(BaseModel):
@@ -455,6 +464,31 @@ async def set_earnings(body: EarningsModel, _: AdminUser, session: DbSession):
             row.value = value
     await session.commit()
     return await _earnings(session)
+
+
+async def _daily_quota(session) -> DailyQuotaOut:
+    row = await session.get(AppSetting, DAILY_QUOTA_KEY)
+    value = row.value if row is not None else ""
+    return DailyQuotaOut(daily_quota=int(value) if value.isdigit() else 0)
+
+
+@router.get("/admin/daily-quota", response_model=DailyQuotaOut)
+async def get_daily_quota(_: AdminUser, session: DbSession):
+    """Free videos a non-subscribed user can watch after the trial is exhausted."""
+    return await _daily_quota(session)
+
+
+@router.put("/admin/daily-quota", response_model=DailyQuotaOut)
+async def set_daily_quota(body: DailyQuotaIn, _: AdminUser, session: DbSession):
+    """Set the free-video quota for non-subscribed users. Applies from now on."""
+    value = str(body.daily_quota)
+    row = await session.get(AppSetting, DAILY_QUOTA_KEY)
+    if row is None:
+        session.add(AppSetting(key=DAILY_QUOTA_KEY, value=value))
+    else:
+        row.value = value
+    await session.commit()
+    return await _daily_quota(session)
 
 
 class ReferralBalanceOut(BaseModel):

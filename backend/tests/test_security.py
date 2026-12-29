@@ -190,6 +190,91 @@ async def test_demo_account_is_limited_to_three_ads(client, admin, demo_trial):
     assert (await client.post("/interactions", json={"campaign_id": others[0]}, headers=demo_trial)).status_code == 403
 
 
+async def test_free_videos_appear_without_tier(client, admin):
+    """Non-subscribed users get free_ads (max across tiers) once the trial is exhausted,
+    regardless of whether they have picked a package tier."""
+    # register a brand-new user with no package
+    r = await client.post("/auth/register", json={"email": "freetier@example.com", "password": "longpassword123"})
+    assert r.status_code == 201
+    h = {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+    # admin sets free_ads=3 on starter and free_ads=5 on pro
+    pkgs = (await client.get("/packages", headers=admin)).json()
+    by_code = {p["code"]: p for p in pkgs}
+    await client.patch(f"/packages/{by_code['starter']['id']}", json={"free_ads": 3}, headers=admin)
+    await client.patch(f"/packages/{by_code['pro']['id']}", json={"free_ads": 5}, headers=admin)
+
+    # six live campaigns
+    cids = [await _quick_campaign(client, admin, name=f"Free {i}") for i in range(6)]
+    await _only(client, admin, cids)
+
+    # trial: 3 free ads (settings.trial_ads), regardless of free_ads
+    feed = (await client.get("/campaigns/feed", headers=h)).json()
+    assert feed["trial"] is True and feed["daily_quota"] == 3 and feed["package"] is None
+
+    # exhaust the trial: start + submit all three
+    shown = [i["id"] for i in feed["items"]]
+    assert len(shown) == 3
+    for cid in shown:
+        it = (await client.post("/interactions", json={"campaign_id": cid}, headers=h)).json()
+        assert it["status"] == "started", it
+        await asyncio.sleep(1.1)
+        assert (await client.post(f"/interactions/{it['id']}/submit", json={"rating": 5, "answer": "A phone"}, headers=h)).json()["status"] == "verified"
+
+    # trial exhausted: free_ads (max across tiers = 5) applies, no package needed
+    feed = (await client.get("/campaigns/feed", headers=h)).json()
+    assert feed["trial"] is False and feed["daily_quota"] == 5 and feed["package"] is None
+
+    # the free ads that can still be started appear in today's list; start them all
+    pending = [i["id"] for i in feed["items"] if not i["completed_today"]]
+    assert 1 <= len(pending) <= 5
+    for cid in pending:
+        assert (await client.post("/interactions", json={"campaign_id": cid}, headers=h)).status_code == 201
+
+
+async def test_admin_can_change_free_video_quota(client, admin):
+    """The admin-set daily_quota overrides per-tier free_ads for non-subscribed users."""
+    # register a brand-new user with no package
+    r = await client.post("/auth/register", json={"email": "quota@example.com", "password": "longpassword123"})
+    assert r.status_code == 201
+    h = {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+    # starter=3, pro=5 → default post-trial quota is the max tier free_ads = 5
+    pkgs = (await client.get("/packages", headers=admin)).json()
+    by_code = {p["code"]: p for p in pkgs}
+    await client.patch(f"/packages/{by_code['starter']['id']}", json={"free_ads": 3}, headers=admin)
+    await client.patch(f"/packages/{by_code['pro']['id']}", json={"free_ads": 5}, headers=admin)
+
+    cids = [await _quick_campaign(client, admin, name=f"Quota {i}") for i in range(3)]
+    await _only(client, admin, cids)
+
+    # exhaust the 3-ad trial
+    feed = (await client.get("/campaigns/feed", headers=h)).json()
+    assert feed["trial"] is True and feed["daily_quota"] == 3
+    shown = [i["id"] for i in feed["items"]]
+    for cid in shown:
+        it = (await client.post("/interactions", json={"campaign_id": cid}, headers=h)).json()
+        assert it["status"] == "started", it
+        await asyncio.sleep(1.1)
+        assert (await client.post(f"/interactions/{it['id']}/submit", json={"rating": 5, "answer": "A phone"}, headers=h)).json()["status"] == "verified"
+
+    # post-trial default: max tier free_ads = 5
+    feed = (await client.get("/campaigns/feed", headers=h)).json()
+    assert feed["trial"] is False and feed["daily_quota"] == 5 and feed["package"] is None
+
+    # admin raises the free-video quota to 4 → takes effect immediately
+    ok = await client.put("/payments/admin/daily-quota", json={"daily_quota": 4}, headers=admin)
+    assert ok.status_code == 200 and ok.json()["daily_quota"] == 4
+    feed = (await client.get("/campaigns/feed", headers=h)).json()
+    assert feed["daily_quota"] == 4
+
+    # admin can lower it back to 0 (switches free videos off)
+    ok = await client.put("/payments/admin/daily-quota", json={"daily_quota": 0}, headers=admin)
+    assert ok.status_code == 200 and ok.json()["daily_quota"] == 0
+    feed = (await client.get("/campaigns/feed", headers=h)).json()
+    assert feed["daily_quota"] == 0
+
+
 async def test_sandbox_wallets_switch_and_reset_for_test_account_only(client, demo_trial):
     from app.core.config import settings
 
