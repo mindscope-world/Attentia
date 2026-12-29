@@ -21,6 +21,11 @@ class Package(IdMixin, TimestampMixin, Base):
     duration_days: Mapped[int] = mapped_column(Integer, default=365)
     min_withdrawal: Mapped[Decimal] = mapped_column(Numeric(18, 2))
     withdrawal_fee_pct: Mapped[Decimal] = mapped_column(Numeric(6, 4))
+    # Per-tier referral settings. Independent per package; the global config
+    # values (config.py) are only fallbacks when a tier leaves them unset.
+    referral_commission_pct: Mapped[Decimal] = mapped_column(Numeric(6, 4), default=Decimal(0))
+    referral_min_invites: Mapped[int] = mapped_column(Integer, default=3)
+    referral_min_depositors: Mapped[int] = mapped_column(Integer, default=2)
     description: Mapped[str | None] = mapped_column(String(500))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)

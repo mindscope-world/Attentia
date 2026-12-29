@@ -79,13 +79,26 @@ class Rules:
     min_ads: int
 
 
-def get_rules(session: Session) -> Rules:
-    """What a user must have done before withdrawing. Admin-editable; falls back to config defaults."""
-    vals = {}
-    for field, (key, default_attr) in RULE_KEYS.items():
-        row = session.get(AppSetting, key)
-        vals[field] = int(row.value) if row is not None and row.value.isdigit() else getattr(settings, default_attr)
-    return Rules(**vals)
+def get_rules(session: Session, package: Package | None = None) -> Rules:
+    """What a user must have done before withdrawing.
+
+    min_invites and min_depositors come from the active package (per tier),
+    falling back to the config defaults. min_ads stays a global platform
+    setting (admin-overridable via AppSetting, then config default).
+    """
+    min_ads = settings.withdraw_min_ads
+    row = session.get(AppSetting, RULE_KEYS["min_ads"][0])
+    if row is not None and row.value.isdigit():
+        min_ads = int(row.value)
+
+    if package is not None:
+        min_invites = package.referral_min_invites
+        min_depositors = package.referral_min_depositors
+    else:
+        min_invites = settings.referral_min_invites
+        min_depositors = settings.referral_min_depositors
+
+    return Rules(min_invites=min_invites, min_depositors=min_depositors, min_ads=min_ads)
 
 
 def referral_invitees(session: Session, user_id: uuid.UUID) -> list[tuple[str, datetime, bool]]:
@@ -336,10 +349,15 @@ def _finalise(session: Session, deposit: Deposit) -> None:
 
 
 def _pay_referral_commission(session: Session, deposit: Deposit, base: Decimal) -> None:
-    """Credit the referrer's separate referral balance with the admin-set percentage of the package price."""
+    """Credit the referrer's separate referral balance with the percentage set on
+    the depositor's package tier (falling back to the global app setting, then 0)."""
     user = session.get(User, deposit.user_id)
-    pct = get_commission(session)
-    if user is None or user.referred_by_id is None or pct <= 0:
+    if user is None or user.referred_by_id is None:
+        return
+    sub = session.get(Subscription, deposit.subscription_id) if deposit.subscription_id else None
+    pkg = sub.package if sub else None
+    pct = pkg.referral_commission_pct if pkg is not None else get_commission(session)
+    if pct <= 0:
         return
     amount = q2(base * pct)
     if amount <= 0:
@@ -391,7 +409,7 @@ def withdrawal_blockers(session: Session, user: User) -> list[str]:
     """Everything currently stopping this user from withdrawing, in plain words (empty = allowed)."""
     from app.modules.verification.service import daily_quota
 
-    rules = get_rules(session)
+    rules = get_rules(session, sub.package if sub else None)
     out: list[str] = []
     invitees = referral_invitees(session, user.id)
     invited, depositors = len(invitees), sum(1 for i in invitees if i[2])

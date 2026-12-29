@@ -230,8 +230,24 @@ class ReferralsOut(BaseModel):
 async def my_referrals(user: CurrentUser, session: DbSession) -> ReferralsOut:
     """Who is in this user's network (real data), and progress toward the withdrawal requirement."""
     from app.modules.payments import service as pay
+    from app.modules.packages.models import Subscription, SubscriptionStatus
 
-    rules, members = await session.run_sync(lambda s: (pay.get_rules(s), pay.referral_network(s, user.id)))
+    now = datetime.now(UTC)
+    sub = await session.scalar(
+        select(Subscription)
+        .where(
+            Subscription.user_id == user.id,
+            Subscription.status == SubscriptionStatus.active,
+            Subscription.expires_at > now,
+        )
+        .order_by(Subscription.activated_at.desc())
+        .limit(1)
+    )
+    pkg = sub.package if sub else None
+
+    rules, members = await session.run_sync(
+        lambda s: (pay.get_rules(s, pkg), pay.referral_network(s, user.id))
+    )
     direct = [m for m in members if m["level"] == 1]
     return ReferralsOut(
         code=user.referral_code,

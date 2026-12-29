@@ -158,6 +158,12 @@ export interface PackageUpdate {
   min_withdrawal?: string;
   withdrawal_fee_pct?: string;
   is_active?: boolean;
+  /** % of an invitee's package price credited to their referrer (per tier). */
+  referral_commission_pct?: string;
+  /** Friends that must sign up with the user's code before withdrawing (per tier). */
+  referral_min_invites?: number;
+  /** Of those, how many must have made a confirmed deposit (per tier). */
+  referral_min_depositors?: number;
 }
 
 export interface AdminEarnings {

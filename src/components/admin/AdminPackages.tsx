@@ -8,6 +8,9 @@ interface Draft {
   daily_quota: string;
   min_withdrawal: string;
   fee_pct: string; // shown as a percentage, stored as a fraction
+  referral_commission_pct: string; // shown as a percentage, stored as a fraction
+  referral_min_invites: string;
+  referral_min_depositors: string;
   is_active: boolean;
 }
 
@@ -16,6 +19,9 @@ const toDraft = (p: ApiPackageFull & { min_withdrawal?: string; withdrawal_fee_p
   daily_quota: String(p.daily_quota),
   min_withdrawal: String(Number(p.min_withdrawal ?? 0)),
   fee_pct: String(+(Number(p.withdrawal_fee_pct ?? 0) * 100).toFixed(2)),
+  referral_commission_pct: String(+(Number(p.referral_commission_pct ?? 0) * 100).toFixed(2)),
+  referral_min_invites: String(p.referral_min_invites ?? 3),
+  referral_min_depositors: String(p.referral_min_depositors ?? 2),
   is_active: p.is_active,
 });
 
@@ -43,8 +49,15 @@ export const AdminPackages: React.FC<{ notify: (msg: string, error?: boolean) =>
     const quota = Number(d.daily_quota);
     const minW = Number(d.min_withdrawal);
     const fee = Number(d.fee_pct);
-    if (!(price > 0) || !Number.isInteger(quota) || quota <= 0 || minW < 0 || !(fee >= 0 && fee < 100)) {
-      notify('Check the values: price and daily tasks must be above 0, the fee between 0 and 100%.', true);
+    const commission = Number(d.referral_commission_pct);
+    const minInvites = Number(d.referral_min_invites);
+    const minDepositors = Number(d.referral_min_depositors);
+    if (
+      !(price > 0) || !Number.isInteger(quota) || quota <= 0 || minW < 0 || !(fee >= 0 && fee < 100) ||
+      !(commission >= 0 && commission <= 100) || !Number.isInteger(minInvites) || minInvites < 0 ||
+      !Number.isInteger(minDepositors) || minDepositors < 0 || minDepositors > minInvites
+    ) {
+      notify('Check the values: price and daily tasks above 0, fee/commission between 0-100%, deposits required cannot exceed invites required.', true);
       return;
     }
     setSaving(p.id);
@@ -54,6 +67,9 @@ export const AdminPackages: React.FC<{ notify: (msg: string, error?: boolean) =>
         daily_quota: quota,
         min_withdrawal: minW.toFixed(2),
         withdrawal_fee_pct: (fee / 100).toFixed(4),
+        referral_commission_pct: (commission / 100).toFixed(4),
+        referral_min_invites: minInvites,
+        referral_min_depositors: minDepositors,
         is_active: d.is_active,
       });
       notify(`${p.name} updated.`);
@@ -219,6 +235,15 @@ export const AdminPackages: React.FC<{ notify: (msg: string, error?: boolean) =>
                 </Field>
                 <Field label="Withdrawal fee (%) — used when no platform withdrawal fee is set">
                   <input className={inputCls} type="number" min="0" max="99.99" step="0.01" value={d.fee_pct} onChange={(e) => set(p.id, { fee_pct: e.target.value })} />
+                </Field>
+                <Field label="Referral commission (%) of each invited friend's package price">
+                  <input className={inputCls} type="number" min="0" max="100" step="0.1" value={d.referral_commission_pct} onChange={(e) => set(p.id, { referral_commission_pct: e.target.value })} />
+                </Field>
+                <Field label="Friends invited required (per tier)">
+                  <input className={inputCls} type="number" min="0" step="1" value={d.referral_min_invites} onChange={(e) => set(p.id, { referral_min_invites: e.target.value })} />
+                </Field>
+                <Field label="…of whom must deposit (per tier)">
+                  <input className={inputCls} type="number" min="0" step="1" value={d.referral_min_depositors} onChange={(e) => set(p.id, { referral_min_depositors: e.target.value })} />
                 </Field>
                 <label className="flex items-center gap-2 text-xs text-[#aab1d3] cursor-pointer">
                   <input type="checkbox" checked={d.is_active} onChange={(e) => set(p.id, { is_active: e.target.checked })} />

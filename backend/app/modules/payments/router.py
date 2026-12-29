@@ -360,8 +360,26 @@ class EligibilityOut(BaseModel):
 @router.get("/withdrawal-eligibility", response_model=EligibilityOut)
 async def withdrawal_eligibility(user: CurrentUser, session: DbSession):
     """Why this user can or cannot withdraw right now (shown on the withdraw page)."""
-    reasons = await session.run_sync(lambda s: service.withdrawal_blockers(s, s.merge(user)))
-    rules = await session.run_sync(service.get_rules)
+    from app.modules.packages.models import Subscription, SubscriptionStatus
+
+    now = datetime.now(UTC)
+    sub = await session.scalar(
+        select(Subscription)
+        .where(
+            Subscription.user_id == user.id,
+            Subscription.status == SubscriptionStatus.active,
+            Subscription.expires_at > now,
+        )
+        .order_by(Subscription.activated_at.desc())
+        .limit(1)
+    )
+    pkg = sub.package if sub else None
+
+    def _blockers_and_rules(s):
+        rules = service.get_rules(s, pkg)
+        return service.withdrawal_blockers(s, s.merge(user)), rules
+
+    reasons, rules = await session.run_sync(_blockers_and_rules)
     return EligibilityOut(
         allowed=not reasons,
         reasons=reasons,
