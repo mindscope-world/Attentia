@@ -334,7 +334,18 @@ export const DepositsWithdrawalsTab: React.FC = () => {
                 </ul>
                 <div className="flex gap-2 pt-1">
                   {!hasActivePackage && (
-                    <button type="button" onClick={() => setSubTab('deposit')} className="px-3 py-1.5 rounded-lg bg-amber-900/50 border border-amber-700/50 font-bold cursor-pointer">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSubTab('deposit');
+                        if (!depositPackageId && packages.length) {
+                          setDepositPackageId(
+                            (packages.find((p) => p.code === userProfile.tier) ?? packages[0]).id,
+                          );
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-amber-900/50 border border-amber-700/50 font-bold cursor-pointer"
+                    >
                       Choose a package
                     </button>
                   )}
