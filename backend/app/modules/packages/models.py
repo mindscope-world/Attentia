@@ -28,6 +28,12 @@ class Package(IdMixin, TimestampMixin, Base):
     referral_min_depositors: Mapped[int] = mapped_column(Integer, default=2)
     # Number of free videos a user on this tier can watch (above the daily paid quota).
     free_ads: Mapped[int] = mapped_column(Integer, default=0)
+    # USD the user earns per verified ad on this tier (0 = campaign's own rate).
+    reward_per_ad: Mapped[Decimal] = mapped_column(Numeric(10, 4), default=Decimal(0))
+    # Ads to watch with an active package before the first withdrawal (this tier).
+    min_ads: Mapped[int] = mapped_column(Integer, default=3)
+    # Deposit fee as a fraction of the package price, specific to this tier.
+    deposit_fee_pct: Mapped[Decimal] = mapped_column(Numeric(6, 4), default=Decimal(0))
     description: Mapped[str | None] = mapped_column(String(500))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)

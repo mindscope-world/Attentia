@@ -22,6 +22,9 @@ class PackageOut(BaseModel):
     referral_min_invites: int
     referral_min_depositors: int
     free_ads: int
+    reward_per_ad: Decimal
+    min_ads: int
+    deposit_fee_pct: Decimal
     description: str | None
     is_active: bool
 
@@ -38,6 +41,9 @@ class PackageIn(BaseModel):
     referral_min_invites: int = Field(default=3, ge=0, le=100)
     referral_min_depositors: int = Field(default=2, ge=0, le=100)
     free_ads: int = Field(default=0, ge=0)
+    reward_per_ad: Decimal = Field(default=Decimal(0), ge=0)
+    min_ads: int = Field(default=3, ge=0, le=1000)
+    deposit_fee_pct: Decimal = Field(default=Decimal(0), ge=0, le=1)
     description: str | None = None
     is_active: bool = True
     sort_order: int = 0
@@ -54,6 +60,9 @@ class PackageUpdateIn(BaseModel):
     referral_min_invites: int | None = Field(default=None, ge=0, le=100)
     referral_min_depositors: int | None = Field(default=None, ge=0, le=100)
     free_ads: int | None = Field(default=None, ge=0)
+    reward_per_ad: Decimal | None = Field(default=None, ge=0)
+    min_ads: int | None = Field(default=None, ge=0, le=1000)
+    deposit_fee_pct: Decimal | None = Field(default=None, ge=0, le=1)
     description: str | None = None
     is_active: bool | None = None
     sort_order: int | None = None

@@ -122,6 +122,12 @@ export interface ApiPackage {
   referral_min_depositors: number;
   /** Free videos a user on this tier can watch (in addition to the daily paid quota). */
   free_ads: number;
+  /** USD the user earns per verified ad on this tier (0 = campaign's own rate). */
+  reward_per_ad: string;
+  /** Ads to watch with an active package before the first withdrawal (this tier). */
+  min_ads: number;
+  /** Deposit fee as a fraction of the package price, specific to this tier. */
+  deposit_fee_pct: string;
 }
 
 export const authApi = {

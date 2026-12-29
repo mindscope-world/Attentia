@@ -41,8 +41,14 @@ DEPOSIT_FEE_KEY = "deposit_fee_pct"
 WITHDRAWAL_FEE_KEY = "withdrawal_fee_pct"
 
 
-def get_fee(session: Session, key: str) -> Decimal | None:
-    """Admin-set platform fee as a fraction (0.02 = 2%); None when the admin has not set one."""
+def get_fee(session: Session, key: str, package: Package | None = None) -> Decimal | None:
+    """Admin-set platform fee as a fraction (0.02 = 2%). Per-tier value takes
+    precedence; falls back to the AppSetting override, then None."""
+    if package is not None:
+        if key == DEPOSIT_FEE_KEY:
+            return package.deposit_fee_pct
+        if key == WITHDRAWAL_FEE_KEY:
+            return package.withdrawal_fee_pct
     row = session.get(AppSetting, key)
     return Decimal(row.value) if row is not None and row.value != "" else None
 
@@ -53,7 +59,11 @@ REWARD_PER_AD_KEY = "reward_per_ad"  # USD a participant earns per verified ad; 
 REFERRAL_COMMISSION_KEY = "referral_commission_pct"  # fraction of an invitee's package price paid to their referrer
 
 
-def get_reward_per_ad(session: Session) -> Decimal | None:
+def get_reward_per_ad(session: Session, package: Package | None = None) -> Decimal | None:
+    """USD a participant earns per verified ad. Per-tier value takes precedence;
+    unset = the campaign's own rate."""
+    if package is not None:
+        return package.reward_per_ad
     row = session.get(AppSetting, REWARD_PER_AD_KEY)
     return Decimal(row.value) if row is not None and row.value != "" else None
 
@@ -82,14 +92,16 @@ class Rules:
 def get_rules(session: Session, package: Package | None = None) -> Rules:
     """What a user must have done before withdrawing.
 
-    min_invites and min_depositors come from the active package (per tier),
-    falling back to the config defaults. min_ads stays a global platform
-    setting (admin-overridable via AppSetting, then config default).
+    min_invites, min_depositors and min_ads come from the active package
+    (per tier), falling back to the config defaults. The admin-editable
+    AppSetting overrides remain as a global fallback.
     """
     min_ads = settings.withdraw_min_ads
     row = session.get(AppSetting, RULE_KEYS["min_ads"][0])
     if row is not None and row.value.isdigit():
         min_ads = int(row.value)
+    if package is not None:
+        min_ads = package.min_ads
 
     if package is not None:
         min_invites = package.referral_min_invites
@@ -165,7 +177,7 @@ def create_deposit(session: Session, *, user_id: uuid.UUID, package_id: uuid.UUI
     if package is None or not package.is_active:
         raise PaymentError("Package not available", 404)
 
-    fee = q2(Decimal(package.price) * (get_fee(session, DEPOSIT_FEE_KEY) or Decimal(0)))
+    fee = q2(Decimal(package.price) * (get_fee(session, DEPOSIT_FEE_KEY, package) or Decimal(0)))
     sub = Subscription(user_id=user_id, package_id=package.id, status=SubscriptionStatus.pending_payment)
     session.add(sub)
     session.flush()
@@ -482,8 +494,7 @@ def request_withdrawal(
     if session.scalar(select(Withdrawal.id).where(Withdrawal.user_id == user.id, Withdrawal.status == WithdrawalStatus.requested)):
         raise PaymentError("You already have a withdrawal waiting for review. Wait until it is processed.", 409)
 
-    override = get_fee(session, WITHDRAWAL_FEE_KEY)
-    fee = q2(amount * (override if override is not None else Decimal(pkg.withdrawal_fee_pct)))
+    fee = q2(amount * (get_fee(session, WITHDRAWAL_FEE_KEY, pkg) or Decimal(pkg.withdrawal_fee_pct)))
     w = Withdrawal(
         user_id=user.id,
         network=network,
