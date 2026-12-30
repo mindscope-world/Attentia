@@ -21,35 +21,44 @@ def get_redis() -> aioredis.Redis:
 async def cached(key: str, loader: Callable[[], Awaitable[Any]], ttl: int | None = None) -> Any:
     """Return the cached JSON value for `key`, or compute, store and return it.
 
-    Cache failures never break the request: on any Redis error we fall back to the loader.
+    Cache failures never break the request: on any cache error we fall back to the loader.
+    Catches Exception (not just RedisError) because a misconfigured Redis URL
+    (e.g. an Upstash REST endpoint instead of redis://) can raise non-RedisError
+    exceptions that would otherwise 500 the endpoint.
     """
-    r = get_redis()
+    try:
+        r = get_redis()
+    except Exception:
+        return await loader()
     try:
         hit = await r.get(key)
         if hit is not None:
             return json.loads(hit)
-    except aioredis.RedisError:
+    except Exception:
         return await loader()
     value = await loader()
     try:
         await r.set(key, json.dumps(value, default=str), ex=ttl or settings.cache_ttl_seconds)
-    except aioredis.RedisError:
+    except Exception:
         pass
     return value
 
 
 async def invalidate(*patterns: str) -> None:
-    r = get_redis()
+    try:
+        r = get_redis()
+    except Exception:
+        return
     try:
         for pattern in patterns:
             async for key in r.scan_iter(match=pattern):
                 await r.delete(key)
-    except aioredis.RedisError:
+    except Exception:
         pass
 
 
 async def ping() -> bool:
     try:
         return bool(await get_redis().ping())
-    except aioredis.RedisError:
+    except Exception:
         return False
