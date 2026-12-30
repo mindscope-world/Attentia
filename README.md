@@ -103,20 +103,22 @@ docker compose down -v       # stop and delete volumes (loses Postgres/Redis/obj
 
 ---
 
-## Option 2: Render (production, free tier)
+## Option 2: Render + Cloudflare Pages (production, free tier)
+
+Production runs on two services:
+
+| Component | Provider | URL |
+|---|---|---|
+| Backend API + Celery worker + Celery beat | Render free web service (Docker, `backend/`) | `https://attentia.onrender.com` |
+| Frontend | Cloudflare Pages | `https://rewardly-2fp.pages.dev` |
+| Postgres | Neon free | Project `silent-mud-70289227`, org `org-soft-queen-32892641` |
+| Redis (broker + result backend) | Render free Key Value | Region: Frankfurt |
+| Redis (app cache) | Upstash free | `REDIS_URL` (REST endpoint) |
+| File storage | Cloudflare R2 | `S3_*` variables |
+
+### Backend — Render Blueprint
 
 The repo includes `render.yaml`, a Render Blueprint. Apply it through Render's dashboard: **Blueprints → Create blueprint instance → connect your repo**.
-
-### Free-tier layout
-
-| Component | Provider | Notes |
-|---|---|---|
-| Backend API + Celery worker + Celery beat | Render free web service (Docker, `backend/`) | One process runs all three. |
-| Postgres | Neon free | Project `silent-mud-70289227`, org `org-soft-queen-32892641`. |
-| Redis (broker + result backend) | Render free Key Value | Region: Frankfurt. |
-| Redis (app cache) | Upstash free | `REDIS_URL`. |
-| File storage | Cloudflare R2 | `S3_*` variables. |
-| Frontend | Render Static Site (or Cloudflare Pages) | `VITE_API_URL` points at the API. |
 
 ### Before you apply the blueprint
 
@@ -132,7 +134,9 @@ The repo includes `render.yaml`, a Render Blueprint. Apply it through Render's d
 
 3. **SMTP.** Render free web services block outbound ports 25, 465, and 587. If `REQUIRE_EMAIL_VERIFICATION=true`, use an SMTP provider on an alternate port (e.g. Resend: 2465/2587, Brevo: 2525) and set `SMTP_PORT` accordingly.
 
-4. **Frontend URL.** After the frontend deploys, set `VITE_API_URL` on the frontend to the API URL, and set `CORS_ORIGINS` / `FRONTEND_URL` on the API to the frontend URL.
+4. **Frontend URL.** After the frontend deploys, set `VITE_API_URL` on the frontend to the API URL, and set `CORS_ORIGINS` / `FRONTEND_URL` on the API to the frontend URL (`https://rewardly-2fp.pages.dev`).
+
+5. **TRIAL_ADS.** Set `TRIAL_ADS` on the Render backend to the number of free trial ads for new unsubscribed users (default `3`).
 
 ### Apply
 
@@ -143,12 +147,22 @@ git push
 
 Then in Render: **Blueprints → Create blueprint instance**, select the repo, fill in every `<YOUR_...>` placeholder (R2 keys, Redis URL, SMTP credentials, secrets), and apply.
 
+### Frontend — Cloudflare Pages
+
+The frontend builds with Vite (`npm run build`, output to `dist/`). Connect the repo to Cloudflare Pages:
+
+- Build command: `npm run build`
+- Publish directory: `dist`
+- Environment variable: `VITE_API_URL=https://attentia.onrender.com`
+- Enable **Single Page App** so React Router routes serve `index.html`.
+
 ### After deployment
 
 1. Open the API service's **Environment** and confirm `ENV=production`.
-2. Hit `https://<api>.onrender.com/api/v1/health/live` → `{"status":"ok"}`.
-3. On the frontend service, enable **Single Page App** so React Router routes serve `index.html`.
-4. Set up an uptime pinger hitting `/api/v1/health/live` every ~10 minutes — Render free services spin down after 15 minutes idle, which stops Celery beat (deposit scan every 30s, deposit expiry every 5 min, campaign sync every 5 min).
+2. Hit `https://attentia.onrender.com/api/v1/health/live` → `{"status":"ok"}`.
+3. Full health (includes DB/Redis/S3): `https://attentia.onrender.com/api/v1/health`.
+4. On the frontend service, enable **Single Page App** so React Router routes serve `index.html`.
+5. Set up an uptime pinger hitting `/api/v1/health/live` every ~10 minutes — Render free services spin down after 15 minutes idle, which stops Celery beat (deposit scan every 30s, deposit expiry every 5 min, campaign sync every 5 min).
 
 ---
 
